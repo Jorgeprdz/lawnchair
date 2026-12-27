@@ -18,6 +18,7 @@
 
 package com.android.launcher3;
 
+import static com.android.launcher3.AbstractFloatingView.TYPE_FOLDER;
 import static com.android.launcher3.AbstractFloatingView.TYPE_WIDGET_RESIZE_FRAME;
 import static com.android.launcher3.BubbleTextView.DISPLAY_FOLDER;
 import static com.android.launcher3.LauncherAnimUtils.SPRING_LOADED_EXIT_DELAY;
@@ -144,21 +145,16 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 import app.lawnchair.hotseat.HotseatPagedView;
+import app.lawnchair.gestures.PanToMoveController;
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
-import static app.lawnchair.util.LawnchairUtilsKt.toBitmap;
-import app.lawnchair.LawnchairApp;
 import app.lawnchair.LawnchairAppKt;
 import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceManager2;
-import app.lawnchair.smartspace.DoubleShadowTextView;
 import app.lawnchair.smartspace.SmartspaceAppWidgetProvider;
 import app.lawnchair.smartspace.model.LawnchairSmartspace;
 import app.lawnchair.smartspace.model.SmartspaceMode;
-import app.lawnchair.theme.drawable.DrawableTokens;
-import app.lawnchair.util.LawnchairUtilsKt;
 
 /**
  * The workspace is a wide area with a wallpaper and a finite number of pages.
@@ -338,7 +334,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private DragController.DragListener mAccessibilityDragListener;
 
     PreferenceManager2 mPreferenceManager2;
+    private PanToMoveController mPanToMoveController;
     PreferenceManager mPreferenceManger;
+
+    /**
+     * LC-Note: Always use default home page feature
+     */
+    private int mDefaultPage = -1;
 
     /**
      * Used to inflate the Workspace from XML.
@@ -364,6 +366,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mWallpaperManager = WallpaperManager.getInstance(context);
         mAllAppsIconSize = mLauncher.getDeviceProfile().getAllAppsProfile().getIconSizePx();
         mPreferenceManager2 = PreferenceManager2.getInstance(context);
+        mPanToMoveController = new PanToMoveController(context, this);
         mPreferenceManger = PreferenceManager.getInstance(context);
         mWallpaperOffset = new WallpaperOffsetInterpolator(this);
 
@@ -568,6 +571,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mAccessibilityDragListener != null) {
             mAccessibilityDragListener.onDragStart(dragObject, options);
         }
+        // LC-Note: For tilt to pan feature
+        if (!(options.isAccessibleDrag && dragObject.dragSource instanceof Folder)) {
+            mPanToMoveController.onDragStarted();
+        }
         if (!mLauncher.isInState(EDIT_MODE)) {
             mLauncher.getStateManager().goToState(SPRING_LOADED);
         }
@@ -583,7 +590,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public void deferRemoveExtraEmptyScreen() {
         mDeferRemoveExtraEmptyScreen = true;
     }
-
+    
     @Override
     public void onDragEnd() {
         if (ENFORCE_DRAG_EVENT_ORDER) {
@@ -607,6 +614,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mAccessibilityDragListener != null) {
             mAccessibilityDragListener.onDragEnd();
         }
+        // LC-Note: For tilt to pan feature
+        mPanToMoveController.onDragEnded();
         mDragInfo = null;
         mDragSourceInternal = null;
     }
@@ -615,6 +624,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * Initializes various states for this workspace.
      */
     protected void initWorkspace() {
+        // LC-Note: Always use default home page feature
+        mDefaultPage = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getDefaultHomePage());
+        
         mCurrentPage = getDefaultPage();
         setClipToPadding(false);
 
@@ -1191,9 +1203,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         // Now that we have removed some pages, ensure state description is up to date.
         updateAccessibilityViewPageDescription();
 
+        // LC-Note: Always use default home page feature touch this place!
         // Reset default home page if it's now out of range after page removal
-        int storedDefault = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getDefaultHomePage());
-        if (storedDefault >= getChildCount()) {
+        int storedDefault = mDefaultPage >= 0 ? mDefaultPage
+                : PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getDefaultHomePage());
+        if (getChildCount() > 0 && storedDefault >= getChildCount()) {
             setDefaultPage(DEFAULT_PAGE);
         }
         persistCurrentScreenOrderSync();
@@ -1244,20 +1258,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     // Lawnchair: Icon swipe gesture feature
     public boolean isTouchOnIconWithSwipeGesture(float x, float y, boolean vertical) {
-        boolean hasConfiguredIconSwipeGesture = false;
-        BubbleTextView touchedIcon = findIconAtPosition(x, y);
-        if (touchedIcon != null) {
-            if (vertical) {
-                hasConfiguredIconSwipeGesture = touchedIcon.hasConfiguredVerticalIconSwipeGesture();
-            } else {
-                hasConfiguredIconSwipeGesture = touchedIcon.hasConfiguredHorizontalIconSwipeGesture();
-            }
+        View touchedIcon = findIconAtPosition(x, y);
+        if (touchedIcon instanceof BubbleTextView bubbleTextView) {
+            return vertical
+                    ? bubbleTextView.hasConfiguredVerticalIconSwipeGesture()
+                    : bubbleTextView.hasConfiguredHorizontalIconSwipeGesture();
         }
-        return hasConfiguredIconSwipeGesture;
+        // Lawnchair: a cover-mode folder opens on a swipe up, same as a configured icon gesture.
+        if (touchedIcon instanceof FolderIcon folderIcon && vertical) {
+            return folderIcon.hasConfiguredVerticalIconSwipeGesture();
+        }
+        return false;
     }
 
     // Lawnchair: Icon swipe gesture feature
-    private BubbleTextView findIconAtPosition(float x, float y) {
+    private View findIconAtPosition(float x, float y) {
         for (int i = getChildCount() - 1; i >= 0; i--) {
             View child = getChildAt(i);
             if (!(child instanceof CellLayout cellLayout)) {
@@ -1268,7 +1283,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (!Utilities.pointInView(cellLayout, localX, localY, 0)) {
                 continue;
             }
-            BubbleTextView foundView = findIconInCellLayout(cellLayout, localX, localY);
+            View foundView = findIconInCellLayout(cellLayout, localX, localY);
             if (foundView != null) {
                 return foundView;
             }
@@ -1276,14 +1291,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return null;
     }
 
-    // Lawnchair: Icon swipe gesture feature
-    private BubbleTextView findIconInCellLayout(CellLayout cellLayout, float x, float y) {
+    // Lawnchair: Icon swipe gesture feature -- package-visible so Hotseat can reuse this same
+    // per-page hit test for its own dock CellLayout pages (see Hotseat#isTouchOnIconWithSwipeGesture).
+    static View findIconInCellLayout(CellLayout cellLayout, float x, float y) {
         ShortcutAndWidgetContainer container = cellLayout.getShortcutsAndWidgets();
         float containerX = x - container.getLeft();
         float containerY = y - container.getTop();
         for (int i = container.getChildCount() - 1; i >= 0; i--) {
             View child = container.getChildAt(i);
-            if (!(child instanceof BubbleTextView bubbleTextView)
+            if (!(child instanceof BubbleTextView || child instanceof FolderIcon)
                     || child.getVisibility() != VISIBLE) {
                 continue;
             }
@@ -1291,7 +1307,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     containerX - child.getLeft(),
                     containerY - child.getTop(),
                     0)) {
-                return bubbleTextView;
+                return child;
             }
         }
         return null;
@@ -1439,7 +1455,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     protected void onPageBeginTransition() {
         // Widget resize frame doesn't receive events to close when talkback is enabled. For that
         // case, close it here.
-        AbstractFloatingView.closeOpenViews(mLauncher, false, TYPE_WIDGET_RESIZE_FRAME);
+        // Open folders are already animated closed on first touch outside. If page is swiped after,
+        // then make sure folder is closed immediately.
+        AbstractFloatingView.closeOpenViews(mLauncher, false, TYPE_WIDGET_RESIZE_FRAME
+            | TYPE_FOLDER);
 
         super.onPageBeginTransition();
         updateChildrenLayersEnabled();
@@ -1524,6 +1543,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             var isHotseatEnabled = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.isHotseatEnabled());
             mPageIndicator.setVisibility(isHotseatEnabled ? VISIBLE : INVISIBLE);
         }
+    }
+
+    @Override
+    protected boolean canWrapPastEnd(boolean maxEnd) {
+        if (!mPreferenceManger.getInfiniteScrolling().get()) {
+            return false;
+        }
+        // LC-Note: The side before the first page belongs to the feed while it is on.
+        return getPageAtEnd(maxEnd) != 0
+                || !PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getEnableFeed());
     }
 
     @Override
@@ -1670,8 +1699,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         mLauncher.getStateManager().addStateListener(mAccessibilityDropListener);
     }
 
+    /**
+     * Detaches the workspace and ensures motion sensors are unregistered with the view.
+     */
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        mPanToMoveController.onDragEnded();
         mWallpaperOffset.setWindowToken(null);
         mLauncher.getStateManager().removeStateListener(mAccessibilityDropListener);
     }
@@ -2250,8 +2283,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     public void prepareAccessibilityDrop() {}
 
+
     @Override
     public void onDrop(final DragObject d, DragOptions options) {
+        // LC-Note: For panning feature
+        mPanToMoveController.onDragEnded();
         mDragViewVisualCenter = d.getVisualCenter(mDragViewVisualCenter);
         CellLayout dropTargetLayout = mDropToLayout;
 
@@ -2403,8 +2439,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     CellLayoutLayoutParams lp = (CellLayoutLayoutParams) cell.getLayoutParams();
                     mTargetCell[0] = lp.getCellX();
                     mTargetCell[1] = lp.getCellY();
-                    CellLayout layout = (CellLayout) cell.getParent().getParent();
-                    layout.markCellsAsOccupiedForView(cell);
+                    // The cell can be detached from the workspace while the drag is in
+                    // progress (e.g. if the workspace rebound mid-drag); there is no
+                    // parent layout left to mark as occupied in that case.
+                    CellLayout layout = getParentCellLayoutForView(cell);
+                    if (layout != null) {
+                        layout.markCellsAsOccupiedForView(cell);
+                    }
                 }
             } else {
                 // When drag is cancelled, reattach content view back to its original parent.
@@ -2421,7 +2462,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 }
             }
 
-            final CellLayout parent = (CellLayout) cell.getParent().getParent();
+            // The dropped cell can be detached from the workspace at this point, e.g. a
+            // widget whose host view failed to re-attach in addInScreen after being
+            // detached from the drag view, or a view removed by a mid-drag rebind.
+            // Skip the drop animations and clean up the drag view instead of crashing.
+            final CellLayout parent = getParentCellLayoutForView(cell);
+            if (parent == null) {
+                d.deferDragViewCleanupPostAnimation = false;
+                cell.setVisibility(VISIBLE);
+                if (!mLauncher.isInState(EDIT_MODE)) {
+                    mLauncher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
+                }
+                return;
+            }
             if (d.dragView.hasDrawn()) {
                 if (droppedOnOriginalCellDuringTransition) {
                     // Animate the item to its original position, while simultaneously exiting
@@ -2884,6 +2937,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (layout == null) {
                 // Check visible pages
                 IntSet visiblePageIndices = getVisiblePageIndices();
+                // LC-Note: For panning feature
+                if (isPageInTransition()) {
+                    visiblePageIndices.add(getNextPage());
+                }
                 for (int visiblePageIndex : visiblePageIndices) {
                     layout = verifyInsidePage(visiblePageIndex, d.x, d.y);
                     if (layout != null) break;
@@ -3267,6 +3324,16 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             cellLayout.onDropChild(view);
             cellLayout.getShortcutsAndWidgets().measureChild(view);
 
+            // addInScreen can fail to attach the view through any of its silent failure
+            // branches (unknown screen id, missing hotseat page, or addViewToCellLayout
+            // returning false). Animating a detached view into position then crashes with
+            // an NPE in DragLayer#animateViewIntoPosition when it dereferences the missing
+            // parent. Skip the drop animation and clean up the drag view instead; the item
+            // was already committed to the model above and reappears on the next bind.
+            if (!(view.getParent() instanceof ShortcutAndWidgetContainer)) {
+                d.deferDragViewCleanupPostAnimation = false;
+                return;
+            }
             if (d.dragView != null) {
                 // We wrap the animation call in the temporary set and reset of the current
                 // cellLayout to its final transform -- this means we animate the drag view to
@@ -3999,7 +4066,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * Calls {@link #snapToPage(int)} on the {@link #DEFAULT_PAGE}, then requests focus on it.
      */
     public void moveToDefaultScreen() {
-        int page = getDefaultPage();
+        moveToScreen(getDefaultPage());
+    }
+
+    /**
+     * LC-Note: Calls {@link #snapToPage(int)} on {@code page}, then requests focus on it.
+     */
+    public void moveToScreen(int page) {
         if (!workspaceInModalState() && getNextPage() != page) {
             snapToPage(page);
         }
@@ -4010,14 +4083,37 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     }
 
     /**
+     * LC-Note: Always use default home page feature
+     */
+    public boolean isDefaultHomePageEverywhereEnabled() {
+        return PreferenceCacheExtensionsKt.firstCached(
+                mPreferenceManager2.getAlwaysUseDefaultHomePage());
+    }
+
+    /**
      * Returns the validated default home page index from user preferences.
      * Falls back to {@link #DEFAULT_PAGE} if the stored page is out of range.
      */
     public int getDefaultPage() {
-        int storedPage = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getDefaultHomePage());
-        int pageCount = getChildCount();
-        if (storedPage >= 0 && storedPage < pageCount) {
-            return storedPage;
+        // LC-Note: Always use default home page feature touch this place!
+        int storedPage = mDefaultPage >= 0 ? mDefaultPage
+                : PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getDefaultHomePage());
+        if (storedPage < 0) {
+            return DEFAULT_PAGE;
+        }
+        if (isDefaultHomePageEverywhereEnabled()) {
+            if (mLauncher != null && mLauncher.isWorkspaceLoading()) {
+                return storedPage;
+            }
+            int pageCount = getChildCount();
+            if (pageCount == 0 || storedPage < pageCount) {
+                return storedPage;
+            }
+        } else {
+            int pageCount = getChildCount();
+            if (storedPage < pageCount) {
+                return storedPage;
+            }
         }
         return DEFAULT_PAGE;
     }
@@ -4026,6 +4122,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * Sets the given page index as the default home page.
      */
     public void setDefaultPage(int pageIndex) {
+        mDefaultPage = pageIndex;
         com.patrykmichalik.opto.core.PreferenceExtensionsKt.setBlocking(mPreferenceManager2.getDefaultHomePage(), pageIndex);
     }
 

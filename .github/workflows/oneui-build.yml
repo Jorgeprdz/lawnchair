@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/oneui-next
+      - update/oneui-next-16-beta1
   workflow_dispatch:
 
 permissions:
@@ -73,11 +74,11 @@ jobs:
           set -euo pipefail
           APK="$(find build/outputs/apk -type f -name '*.apk' ! -path '*androidTest*' | head -n1)"
           mkdir -p oneui-artifact
-          cp "$APK" oneui-artifact/Lawnchair-OneUI-Next-Nightly.apk
+          cp "$APK" oneui-artifact/Lawnchair-OneUI-Next-16-Beta1.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v7
         with:
-          name: Lawnchair-OneUI-Next-Nightly
-          path: oneui-artifact/Lawnchair-OneUI-Next-Nightly.apk
+          name: Lawnchair-OneUI-Next-16-Beta1
+          path: oneui-artifact/Lawnchair-OneUI-Next-16-Beta1.apk
           if-no-files-found: error
