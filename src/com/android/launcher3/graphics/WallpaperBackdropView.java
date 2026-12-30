@@ -4,52 +4,35 @@
  */
 package com.android.launcher3.graphics;
 
-import android.app.WallpaperInfo;
 import android.app.WallpaperManager;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.ParcelFileDescriptor;
+
+import java.io.IOException;
+import java.util.WeakHashMap;
+
+import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
-import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 
 import androidx.annotation.Nullable;
 
-import app.lawnchair.util.FileAccessManager;
-import app.lawnchair.util.FileAccessState;
 
-/**
- * A local mirror of the wallpaper drawable used as the GPU blur source for dock glass. Android's
- * wallpaper is a separate surface and cannot be sampled by a normal View renderer; on devices with
- * layered/live wallpapers this mirrors the drawable exposed by WallpaperManager, not the system's
- * live composed surface. Its downsampled snapshot is cached at launcher-root dimensions, so the
- * dock renderer gets standard bitmap content without capturing app icons or allocating per frame.
- */
+/** Mirrors the current system image, never a live service's preview icon or a history entry. */
 public final class WallpaperBackdropView extends View {
-    private static final String TAG = "WallpaperBackdrop";
-
-    private final WallpaperManager mWallpaperManager;
-    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
-    private Drawable mWallpaper;
-    private Bitmap mWallpaperSnapshot;
-    private final Canvas mSnapshotCanvas = new Canvas();
     private final Paint mSnapshotPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect mSnapshotBounds = new Rect();
     private @Nullable View mInvalidationTarget;
-    private boolean mListenerRegistered;
-    private boolean mLoggedSnapshot;
-    private boolean mLoggedFirstDraw;
-    private boolean mLoggedNoWallpaperSource;
-    private boolean mLogNextDraw;
     private float mBlurRadiusPx;
     private float mCornerRadiusPx;
     private int mInsetLeft;
@@ -66,19 +49,21 @@ public final class WallpaperBackdropView extends View {
             outline.setRoundRect(mInsetLeft, mInsetTop, right, bottom, mCornerRadiusPx);
         }
     };
-    private final WallpaperManager.OnColorsChangedListener mColorsChangedListener =
-            (colors, which) -> {
-                mWallpaper = null;
-                mLoggedSnapshot = false;
-                mLoggedNoWallpaperSource = false;
-                clearWallpaperSnapshot();
-                invalidate();
-                if (mInvalidationTarget != null) mInvalidationTarget.invalidate();
-            };
+    // Workspace, folder and hotseat mirrors share one decoded system image in this process.
+    private static final WeakHashMap<WallpaperBackdropView, Boolean> sMirrors = new WeakHashMap<>();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static Bitmap sImage;
+    private static int sGeneration;
+    private static int sImageId = -1;
+    private static boolean sRegistered;
+    private static final WallpaperManager.OnColorsChangedListener COLORS = (colors, which) -> {
+        if ((which & WallpaperManager.FLAG_SYSTEM) != 0 && !sMirrors.isEmpty()) {
+            checkSource(sMirrors.keySet().iterator().next().getContext());
+        }
+    };
 
     public WallpaperBackdropView(Context context) {
         super(context);
-        mWallpaperManager = context.getSystemService(WallpaperManager.class);
         setWillNotDraw(false);
         setOutlineProvider(mGlassOutlineProvider);
         setClipToOutline(true);
@@ -112,7 +97,7 @@ public final class WallpaperBackdropView extends View {
     public void clearGlassBlur() {
         if (mBlurRadiusPx == 0f) return;
         mBlurRadiusPx = 0f;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRenderEffect(null);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) setRenderEffect(null);
         invalidate();
     }
 
@@ -121,188 +106,105 @@ public final class WallpaperBackdropView extends View {
     }
 
     public void refreshForBackdropPositionChange() {
-        mLogNextDraw = true;
         invalidate();
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        updateWallpaperListener();
-        mWallpaper = null;
-        mLoggedSnapshot = false;
-        mLoggedFirstDraw = false;
-        mLoggedNoWallpaperSource = false;
-        invalidate();
-    }
-
-    @Override
-    protected void onVisibilityChanged(View changedView, int visibility) {
-        super.onVisibilityChanged(changedView, visibility);
-        if (changedView == this) {
-            updateWallpaperListener();
-            if (visibility == VISIBLE) {
-                mWallpaper = null;
-                mLoggedSnapshot = false;
-                mLoggedNoWallpaperSource = false;
-                invalidate();
-            }
-        }
-    }
-
-    private void updateWallpaperListener() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
-                && isAttachedToWindow() && isShown() && !mListenerRegistered
-                && mWallpaperManager != null) {
+        boolean first = sMirrors.isEmpty();
+        sMirrors.put(this, true);
+        if (first) {
+            WallpaperManager manager = getContext().getSystemService(WallpaperManager.class);
+            if (manager == null) return;
             try {
-                mWallpaperManager.addOnColorsChangedListener(
-                        mColorsChangedListener, mMainHandler);
-                mListenerRegistered = true;
-            } catch (RuntimeException | LinkageError ignored) {
-                // The cached wallpaper remains usable without change notifications.
+                manager.addOnColorsChangedListener(COLORS, MAIN);
+                sRegistered = true;
+            } catch (RuntimeException ignored) {
+                // A subsequent attachment can still validate the system ID.
             }
-        } else if ((!isAttachedToWindow() || !isShown())
-                && mListenerRegistered && mWallpaperManager != null) {
-            try {
-                mWallpaperManager.removeOnColorsChangedListener(mColorsChangedListener);
-            } catch (RuntimeException | LinkageError ignored) {
-                // Ignore teardown races.
-            }
-            mListenerRegistered = false;
+            checkSource(getContext());
         }
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        updateWallpaperListener();
+        sMirrors.remove(this);
+        if (sMirrors.isEmpty()) {
+            sGeneration++;
+            if (sRegistered) {
+                getContext().getSystemService(WallpaperManager.class)
+                        .removeOnColorsChangedListener(COLORS);
+                sRegistered = false;
+            }
+        }
         super.onDetachedFromWindow();
+    }
+
+    private static void publish(int id, Bitmap image) {
+        sImageId = id;
+        sImage = image;
+        for (WallpaperBackdropView mirror : sMirrors.keySet()) {
+            mirror.invalidate();
+            if (mirror.mInvalidationTarget != null) mirror.mInvalidationTarget.invalidate();
+        }
+    }
+
+    private static void checkSource(Context context) {
+        WallpaperManager manager = context.getApplicationContext()
+                .getSystemService(WallpaperManager.class);
+        int generation = ++sGeneration;
+        int cachedId = sImageId;
+        UI_HELPER_EXECUTOR.execute(() -> {
+            int flag = WallpaperManager.FLAG_SYSTEM;
+            try {
+                int id = manager.getWallpaperId(flag);
+                if (id > 0 && id == cachedId) return;
+                MAIN.post(() -> {
+                    if (generation == sGeneration) publish(-1, null);
+                });
+                if (id <= 0) return;
+                // Samsung can publish a system image for a layered service. A null descriptor
+                // means we have no pixels. Never substitute a default image or a previous file.
+                try (ParcelFileDescriptor file = manager.getWallpaperFile(flag)) {
+                    if (file == null) return;
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    // Only one decode. A descriptor supplied by a wallpaper service may be
+                    // non-seekable, so a bounds pass can consume the input.
+                    opts.inSampleSize = 2;
+                    Bitmap decoded = BitmapFactory.decodeFileDescriptor(
+                            file.getFileDescriptor(), null, opts);
+                    int current = manager.getWallpaperId(flag);
+                    if (decoded == null || current != id) return;
+                    MAIN.post(() -> {
+                        if (generation == sGeneration) publish(id, decoded);
+                    });
+                }
+            } catch (IOException | RuntimeException | OutOfMemoryError error) {
+                MAIN.post(() -> {
+                    if (generation == sGeneration) publish(-1, null);
+                });
+            }
+        });
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (!mLoggedFirstDraw) {
-            View root = getRootView();
-            Log.d(TAG, "onDraw size=" + getWidth() + "x" + getHeight()
-                    + " visibility=" + getVisibility()
-                    + " hardware=" + canvas.isHardwareAccelerated()
-                    + " wallpaperManager=" + (mWallpaperManager != null)
-                    + " root=" + (root == null ? "null" : root.getWidth() + "x" + root.getHeight()));
-            mLoggedFirstDraw = true;
-        }
-        if (mWallpaperManager == null) return;
-        if (mWallpaper == null) {
-            try {
-                WallpaperInfo wallpaperInfo = mWallpaperManager.getWallpaperInfo();
-                if (wallpaperInfo != null) {
-                    // A live wallpaper preview is an app/service icon or a static preview, not
-                    // the wallpaper surface. Scaling it to launcher dimensions produces a huge
-                    // icon behind the glass, so never use it as a backdrop source.
-                    if (!mLoggedNoWallpaperSource) {
-                        Log.w(TAG, "Cannot sample live wallpaper surface: "
-                                + wallpaperInfo.getPackageName());
-                        mLoggedNoWallpaperSource = true;
-                    }
-                } else if (FileAccessManager.getInstance(getContext())
-                        .getWallpaperAccessState().getValue() == FileAccessState.Full.INSTANCE) {
-                    mWallpaper = mWallpaperManager.getDrawable();
-                    mLoggedNoWallpaperSource = false;
-                } else if (!mLoggedNoWallpaperSource) {
-                    Log.w(TAG, "No wallpaper image source: wallpaper file access is not granted");
-                    mLoggedNoWallpaperSource = true;
-                }
-            } catch (RuntimeException | LinkageError ignored) {
-                if (!mLoggedNoWallpaperSource) {
-                    Log.w(TAG, "Could not load a permitted wallpaper preview", ignored);
-                    mLoggedNoWallpaperSource = true;
-                }
-                return;
-            }
-        }
-        if (mWallpaper == null) {
-            Log.w(TAG, "WallpaperManager.getDrawable returned null");
-            return;
-        }
-
         View root = getRootView();
-        if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
-            Log.w(TAG, "Wallpaper snapshot skipped: invalid root size");
-            return;
-        }
-        if (!ensureWallpaperSnapshot(root.getWidth(), root.getHeight())) {
-            Log.w(TAG, "Wallpaper snapshot creation failed");
-            return;
-        }
+        if (sImage == null || root.getWidth() <= 0 || root.getHeight() <= 0) return;
         getLocationInWindow(mViewLocation);
         root.getLocationInWindow(mRootLocation);
         int left = mViewLocation[0] - mRootLocation[0];
         int top = mViewLocation[1] - mRootLocation[1];
-        if (mLogNextDraw) {
-            float scaleX = (float) mWallpaperSnapshot.getWidth() / root.getWidth();
-            float scaleY = (float) mWallpaperSnapshot.getHeight() / root.getHeight();
-            int sampleX = Math.max(0, Math.min(mWallpaperSnapshot.getWidth() - 1,
-                    Math.round((left + getWidth() / 2f) * scaleX)));
-            int sampleY = Math.max(0, Math.min(mWallpaperSnapshot.getHeight() - 1,
-                    Math.round((top + getHeight() / 2f) * scaleY)));
-            Log.d(TAG, "position refresh view=" + mViewLocation[0] + "," + mViewLocation[1]
-                    + " root=" + mRootLocation[0] + "," + mRootLocation[1]
-                    + " crop=" + left + "," + top + " size=" + getWidth() + "x" + getHeight()
-                    + " sample=" + Integer.toHexString(
-                            mWallpaperSnapshot.getPixel(sampleX, sampleY)));
-            mLogNextDraw = false;
-        }
-
-        int save = canvas.save();
-        canvas.translate(-left, -top);
-        mSnapshotBounds.set(0, 0, root.getWidth(), root.getHeight());
-        canvas.drawBitmap(mWallpaperSnapshot, null, mSnapshotBounds, mSnapshotPaint);
-        canvas.restoreToCount(save);
-    }
-
-    private boolean ensureWallpaperSnapshot(int width, int height) {
-        if (mWallpaperSnapshot != null
-                && mSnapshotBounds.right == width && mSnapshotBounds.bottom == height) {
-            return true;
-        }
-        clearWallpaperSnapshot();
-        float scale = Math.min(1f, Math.min(2048f / Math.max(width, height),
-                (float) Math.sqrt(3_200_000d / ((long) width * height))));
-        int bitmapWidth = Math.max(1, Math.round(width * scale));
-        int bitmapHeight = Math.max(1, Math.round(height * scale));
-        try {
-            mWallpaperSnapshot = Bitmap.createBitmap(
-                    bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888);
-            mSnapshotCanvas.setBitmap(mWallpaperSnapshot);
-            mWallpaper.setBounds(0, 0, bitmapWidth, bitmapHeight);
-            mWallpaper.draw(mSnapshotCanvas);
-            mSnapshotBounds.set(0, 0, width, height);
-            if (!mLoggedSnapshot) {
-                int c1 = mWallpaperSnapshot.getPixel(bitmapWidth / 4, bitmapHeight / 4);
-                int c2 = mWallpaperSnapshot.getPixel(bitmapWidth / 2, bitmapHeight / 2);
-                int c3 = mWallpaperSnapshot.getPixel(bitmapWidth / 2, bitmapHeight * 3 / 4);
-                int c4 = mWallpaperSnapshot.getPixel(bitmapWidth / 2, bitmapHeight * 9 / 10);
-                Log.d(TAG, "snapshot drawable=" + mWallpaper.getClass().getName()
-                        + " bitmap=" + bitmapWidth + "x" + bitmapHeight
-                        + " samples=" + Integer.toHexString(c1) + ","
-                        + Integer.toHexString(c2) + "," + Integer.toHexString(c3) + ","
-                        + Integer.toHexString(c4));
-                mLoggedSnapshot = true;
-            }
-            return true;
-        } catch (OutOfMemoryError | RuntimeException | LinkageError unavailable) {
-            Log.w(TAG, "Wallpaper drawable could not be snapshotted", unavailable);
-            clearWallpaperSnapshot();
-            return false;
-        }
-    }
-
-    private void clearWallpaperSnapshot() {
-        mSnapshotCanvas.setBitmap(null);
-        if (mWallpaperSnapshot != null && !mWallpaperSnapshot.isRecycled()) {
-            mWallpaperSnapshot.recycle();
-        }
-        mWallpaperSnapshot = null;
-        mSnapshotBounds.setEmpty();
+        float scale = Math.max((float) root.getWidth() / sImage.getWidth(),
+                (float) root.getHeight() / sImage.getHeight());
+        int w = Math.round(sImage.getWidth() * scale);
+        int h = Math.round(sImage.getHeight() * scale);
+        int x = (root.getWidth() - w) / 2 - left;
+        int y = (root.getHeight() - h) / 2 - top;
+        mSnapshotBounds.set(x, y, x + w, y + h);
+        canvas.drawBitmap(sImage, null, mSnapshotBounds, mSnapshotPaint);
     }
 
     @Override

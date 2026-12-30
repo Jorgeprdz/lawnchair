@@ -9,3 +9,9 @@ Se retiraron las sondas temporales de foco y las tres miniaturas de diagnóstico
 El sistema respondió Blur supported on device: false, Blur enabled: false. La API devolvió false en Lawnchair con ahorro apagado. El servicio de capas de Samsung se identifica como activo. La prueba directa de archivo de sistema, peekDrawable y getDrawable mostró la foto aplicada. La vista descartaba todo servicio de fondo antes de invocar getDrawable. El aviso sobre null describía el campo interno. La capa tintada por sí sola FALLA.
 
 La prueba anterior de leave-behind FALLA. El rectángulo persistió y el cambio se revirtió. El callback de FolderIcon oculta el preview tras dibujar los hijos. La capa hija de vidrio requiere una prueba aislada. Panel abierto y dock se evalúan por separado.
+
+## Imagen del sistema y Frosty
+
+Base aa3cde49f2. Primera lectura en dos pasadas FALLA. La segunda lectura se sustituyó por una sola decodificación en el ejecutor de trabajo. ID 187 antes y después. Muestra de 540 × 1170, radio GPU 84.375 px. Se aprecian los relieves del coche fuera de la superficie y se difuminan dentro. Se eliminó la traza temporal. No hay captura de apps ni lectura al recuperar foco. La imagen no representa el movimiento del servicio de capas.
+
+[Antes](Noche-evidencia/base.png) · [Control fallido](Noche-evidencia/fondo.png) · [Después](Noche-evidencia/once.png) · [Medición](Noche-evidencia/lectura.txt)
