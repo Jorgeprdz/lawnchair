@@ -19,3 +19,7 @@ Base aa3cde49f2. Primera lectura en dos pasadas FALLA. La segunda lectura se sus
 ## C · geometría del dock
 
 El mirror ocupaba 1080 × 541 y el tinte 1080 × 491. Tras ajustar límites en Hotseat, el mirror mide 1050 × 491 en [15,0,1065,491] y el widget 1004 × 180 en [38,0,1042,180]. [Antes](Noche-evidencia/once.png) · [Después](Noche-evidencia/forma.png). La barra aún tiene doble fondo y el radio exterior requiere ajuste.
+
+## Barra sobre el material
+
+Base fbbc101a93. Las imágenes de decoración image_back, image_back2 y shortcut_background del proveedor Pixel Search se probaron fuera de la composición. [Antes](Noche-evidencia/forma.png) · [Después](Noche-evidencia/barra.png). Desaparece el contorno doble, permanecen visibles los botones. Contraste sobre colores similares y acciones individuales pendientes.

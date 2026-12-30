@@ -537,6 +537,10 @@ public class Hotseat extends FrameLayout implements Insettable {
         return overlay;
     }
 
+    public boolean hasFrostedDock() {
+        return usesFloatingDock(mActivity.getDeviceProfile());
+    }
+
     private boolean usesFloatingDock(DeviceProfile dp) {
         return mGlassStyle == OneUiGlassStyle.FROSTY && !dp.isVerticalBarLayout()
                 && !dp.isQsbInline;
