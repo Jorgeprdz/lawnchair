@@ -463,6 +463,11 @@ public class Hotseat extends FrameLayout implements Insettable {
         float blurRadius = usesLiquidGlassRenderer(mGlassStyle) ? 0f : radiusDp * density;
         // Hotseat fills the launcher root. Keep the wallpaper mirror clipped to the dock so its
         // full-screen snapshot cannot paint over Workspace or cover its touch targets.
+        if (frosty) {
+            // The mirror uses exactly the overlay bounds. Avoid applying its insets twice.
+            mWallpaperBackdrop.configureGlassBlur(blurRadius, mGlassCornerRadius, 0, 0, 0, 0, true);
+            return;
+        }
         mWallpaperBackdrop.configureGlassBlur(blurRadius, mGlassCornerRadius,
                 mGlassInsetLeft, mGlassInsetTop, mGlassInsetRight, mGlassInsetBottom,
                 true);
@@ -532,13 +537,30 @@ public class Hotseat extends FrameLayout implements Insettable {
         return overlay;
     }
 
+    private boolean usesFloatingDock(DeviceProfile dp) {
+        return mGlassStyle == OneUiGlassStyle.FROSTY && !dp.isVerticalBarLayout()
+                && !dp.isQsbInline;
+    }
+
+    private int dockMargin(int width) {
+        return Math.max(0, Math.round(width * 0.014f));
+    }
+
+    private int dockPadding() {
+        return Math.round(8f * getResources().getDisplayMetrics().density);
+    }
+
     private void layoutGlassSurface(int width, int height) {
         if (mGlassSurface.getVisibility() != VISIBLE) return;
-        int left = Math.max(0, mGlassInsetLeft);
+        int margin = usesFloatingDock(mActivity.getDeviceProfile()) ? dockMargin(width) : 0;
+        int left = Math.max(margin, mGlassInsetLeft);
         int top = Math.max(0, mGlassInsetTop);
-        int right = Math.max(left, width - Math.max(0, mGlassInsetRight));
+        int right = Math.max(left, width - Math.max(margin, mGlassInsetRight));
         int bottom = Math.max(top, height - Math.max(0, mGlassInsetBottom));
         mGlassSurface.layout(left, top, right, bottom);
+        if (mGlassStyle == OneUiGlassStyle.FROSTY) {
+            mWallpaperBackdrop.layout(left, top, right, bottom);
+        }
         applyGlassClip(mGlassSurface);
     }
 
@@ -880,7 +902,7 @@ public class Hotseat extends FrameLayout implements Insettable {
         int paddingTop = getPaddingTop();
         int paddingBottom = getPaddingBottom();
 
-        layoutGlassSurface(widthSize, heightSize);
+
 
         DeviceProfile dp = mActivity.getDeviceProfile();
         boolean showIndicator = mPagedView.isPagingEnabled() && !dp.isVerticalBarLayout();
@@ -910,6 +932,10 @@ public class Hotseat extends FrameLayout implements Insettable {
             width = mPagedView.getMeasuredWidth();
         }
 
+        if (usesFloatingDock(dp)) {
+            int margin = dockMargin(widthSize);
+            width = Math.min(width, widthSize - 2 * (margin + dockPadding()));
+        }
         mQsb.measure(makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY),
                 makeMeasureSpec(dp.getHotseatProfile().getQsbHeight(), MeasureSpec.EXACTLY));
     }
@@ -948,6 +974,13 @@ public class Hotseat extends FrameLayout implements Insettable {
         } else {
             qsbBottom = height - dp.getQsbOffsetY();
             qsbTop = qsbBottom - qsbHeight;
+        }
+        if (qsbAtTop && usesFloatingDock(dp) && mQsb.getVisibility() == VISIBLE) {
+            int shift = Math.max(0, Math.min(dockPadding() - qsbTop,
+                    height - paddingBottom - qsbBottom - dp.hotseatBorderSpace
+                            - dp.iconSizePx));
+            qsbTop += shift;
+            qsbBottom += shift;
         }
         int iconTop = qsbAtTop ? qsbBottom + dp.hotseatBorderSpace : paddingTop;
         int iconBottom = qsbAtTop ? height - paddingBottom : qsbTop - dp.hotseatBorderSpace;
@@ -990,7 +1023,9 @@ public class Hotseat extends FrameLayout implements Insettable {
         // Frosty/Liquid surface continuous with the search bar instead of clipping it at the
         // icon band. This uses the actual QSB geometry and therefore preserves all dock sliders.
         int surfaceHeight = Math.max(height, qsbBottom);
-        mWallpaperBackdrop.layout(0, 0, width, surfaceHeight);
+        if (mGlassStyle != OneUiGlassStyle.FROSTY) {
+            mWallpaperBackdrop.layout(0, 0, width, surfaceHeight);
+        }
         if (usesGpuWallpaperBlur(mGlassStyle) && mWallpaperBackdrop.getVisibility() == VISIBLE) {
             configureWallpaperBackdrop(OneUiGlassPreferences.getDockIntensity(
                     getContext(), mGlassStyle));

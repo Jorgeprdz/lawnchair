@@ -15,3 +15,7 @@ La prueba anterior de leave-behind FALLA. El rectángulo persistió y el cambio 
 Base aa3cde49f2. Primera lectura en dos pasadas FALLA. La segunda lectura se sustituyó por una sola decodificación en el ejecutor de trabajo. ID 187 antes y después. Muestra de 540 × 1170, radio GPU 84.375 px. Se aprecian los relieves del coche fuera de la superficie y se difuminan dentro. Se eliminó la traza temporal. No hay captura de apps ni lectura al recuperar foco. La imagen no representa el movimiento del servicio de capas.
 
 [Antes](Noche-evidencia/base.png) · [Control fallido](Noche-evidencia/fondo.png) · [Después](Noche-evidencia/once.png) · [Medición](Noche-evidencia/lectura.txt)
+
+## C · geometría del dock
+
+El mirror ocupaba 1080 × 541 y el tinte 1080 × 491. Tras ajustar límites en Hotseat, el mirror mide 1050 × 491 en [15,0,1065,491] y el widget 1004 × 180 en [38,0,1042,180]. [Antes](Noche-evidencia/once.png) · [Después](Noche-evidencia/forma.png). La barra aún tiene doble fondo y el radio exterior requiere ajuste.
