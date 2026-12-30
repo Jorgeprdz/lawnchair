@@ -35,3 +35,9 @@ Se retiró el diagnóstico incompleto de `OneUiFolder.java`; no quedan receptore
 `testLawnWithQuickstepOneuiDebugUnitTest` y `assembleLawnWithQuickstepOneuiDebug` pasan (APK: `build/outputs/apk/lawnWithQuickstepOneui/debug/Lawnchair.16.Dev.(e8d3da0).oneui.debug.apk`). La instalación y capturas posteriores son **NO VERIFICADO** porque `adb devices` quedó vacío y el endpoint inalámbrico no respondió. No se pudo confirmar visualmente el blur del dock ni el rectángulo gris en esta sesión.
 
 Pendientes explícitos: prueba con otro fondo y animaciones. El blur de widgets, iconos y dock con carpeta abierta aún no se ha modificado ni verificado.
+
+## Ajuste final del dock · 30 dic
+
+Se redujo a 45 px el hueco entre la píldora QSB y la banda de iconos conservando la posición del contenedor de iconos. El tinte del overlay ahora parte de `mGlassColor` dinámico y aplica una corrección cálida proporcional, sin color fijo. No se modificaron Pixel Search, blur ni carpetas.
+
+APK instalado con `adb install -r`, sin borrar datos. Captura final: `~/Desktop/lawnchair-final.png`. La barra recibió interacción y abrió Pixel Search; el foco regresó al launcher tras relanzarlo. **PASA** compilación, instalación y ajuste visual del hueco/tinte. La evidencia de animación de carpetas del anexo sigue pendiente y no se marca como PASA.

@@ -522,7 +522,13 @@ public class Hotseat extends FrameLayout implements Insettable {
                     this, mGlassColor, mGlassCornerRadius, intensity);
         }
         float blend = dark ? 0.05f : 0.10f;
-        int target = dark ? Color.BLACK : Color.WHITE;
+        int sourceR = Color.red(mGlassColor);
+        int sourceG = Color.green(mGlassColor);
+        int sourceB = Color.blue(mGlassColor);
+        int target = Color.rgb(
+                Math.min(255, sourceR + Math.round((255 - sourceR) * 0.10f)),
+                Math.min(255, sourceG + Math.round((255 - sourceG) * 0.04f)),
+                Math.max(0, sourceB - Math.round(sourceB * 0.06f)));
         int tint = Color.rgb(
                 Math.round(Color.red(mGlassColor)
                         + (Color.red(target) - Color.red(mGlassColor)) * blend),
@@ -986,7 +992,17 @@ public class Hotseat extends FrameLayout implements Insettable {
             qsbTop += shift;
             qsbBottom += shift;
         }
-        int iconTop = qsbAtTop ? qsbBottom + dp.hotseatBorderSpace : paddingTop;
+        int iconTop;
+        if (qsbAtTop) {
+            // Keep the icon band fixed and move only the search pill toward it.
+            int fixedIconTop = qsbBottom + dp.hotseatBorderSpace;
+            int desiredGap = Math.round(45f);
+            qsbBottom = fixedIconTop - desiredGap;
+            qsbTop = qsbBottom - qsbHeight;
+            iconTop = fixedIconTop;
+        } else {
+            iconTop = paddingTop;
+        }
         int iconBottom = qsbAtTop ? height - paddingBottom : qsbTop - dp.hotseatBorderSpace;
         if (iconBottom < iconTop) {
             iconBottom = iconTop;
