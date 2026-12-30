@@ -23,3 +23,7 @@ El mirror ocupaba 1080 × 541 y el tinte 1080 × 491. Tras ajustar límites en H
 ## Barra sobre el material
 
 Base fbbc101a93. Las imágenes de decoración image_back, image_back2 y shortcut_background del proveedor Pixel Search se probaron fuera de la composición. [Antes](Noche-evidencia/forma.png) · [Después](Noche-evidencia/barra.png). Desaparece el contorno doble, permanecen visibles los botones. Contraste sobre colores similares y acciones individuales pendientes.
+
+## A · rectángulo en el icono de origen
+
+Base d747d36f11. FolderIcon.setIconVisible usa una bandera interna que dispatchDraw consulta después de super.dispatchDraw. El hijo de material ya había pintado. Al omitir únicamente ese hijo cuando la bandera está apagada, el bloque gris desapareció. Se conserva la llamada original al leave-behind y la visibilidad del contenedor. [Con capa](Noche-evidencia/panel-base.png) · [Sin capa](Noche-evidencia/control-a-abierta.png). PASA la prueba estable. Transiciones pendientes.

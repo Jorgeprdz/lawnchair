@@ -83,6 +83,14 @@ public class OneUiFolderIcon extends FolderIcon {
         return mNativeGlassActive;
     }
 
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        // FolderIcon suppresses its preview after dispatching children. Mirror its flag for
+        // the material child only, leaving icon state and the leave-behind lifecycle intact.
+        if (child == mGlassSurface && !getIconVisible()) return false;
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
     private void updateGlassSurface() {
         ensureGlassSurface();
         int mode = OneUiGlassPreferences.getFolderMode(getContext());
