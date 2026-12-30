@@ -62,9 +62,6 @@ fun FolderPreferences(
         var folderBlurIntensity by remember {
             mutableIntStateOf(OneUiGlassPreferences.getFolderBlurIntensity(context))
         }
-        var folderCrystalIntensity by remember {
-            mutableIntStateOf(OneUiGlassPreferences.getFolderCrystalIntensity(context))
-        }
         var folderFrostyIntensity by remember {
             mutableIntStateOf(OneUiGlassPreferences.getFolderFrostyIntensity(context))
         }
@@ -112,9 +109,7 @@ fun FolderPreferences(
                         stringResource(R.string.folder_background_follow_dock)
                     },
                     ListPreferenceEntry(OneUiGlassStyle.OFF) { stringResource(R.string.dock_background_off) },
-                    ListPreferenceEntry(OneUiGlassStyle.SOLID) { stringResource(R.string.dock_background_solid) },
                     ListPreferenceEntry(OneUiGlassStyle.LIQUID_GLASS) { stringResource(R.string.dock_background_blur) },
-                    ListPreferenceEntry(OneUiGlassStyle.CRYSTAL) { stringResource(R.string.dock_background_crystal) },
                     ListPreferenceEntry(OneUiGlassStyle.FROSTY) { stringResource(R.string.dock_background_frosty) },
                 ),
                 label = stringResource(R.string.folder_background_style),
@@ -122,7 +117,6 @@ fun FolderPreferences(
             val effectiveFolderMode = OneUiGlassPreferences.getFolderMode(context)
             ExpandAndShrink(visible = OneUiGlassStyle.isGlass(effectiveFolderMode)) {
                 val selectedIntensity = when (effectiveFolderMode) {
-                    OneUiGlassStyle.CRYSTAL -> folderCrystalIntensity
                     OneUiGlassStyle.FROSTY -> folderFrostyIntensity
                     else -> folderBlurIntensity
                 }
@@ -132,7 +126,6 @@ fun FolderPreferences(
                     onValueChange = { value ->
                         OneUiGlassPreferences.setFolderIntensity(context, effectiveFolderMode, value)
                         when (effectiveFolderMode) {
-                            OneUiGlassStyle.CRYSTAL -> folderCrystalIntensity = value
                             OneUiGlassStyle.FROSTY -> folderFrostyIntensity = value
                             else -> folderBlurIntensity = value
                         }

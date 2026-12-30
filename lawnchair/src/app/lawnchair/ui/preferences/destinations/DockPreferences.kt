@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lawnchair.oneui.OneUiGlassPreferences
 import app.lawnchair.oneui.OneUiGlassStyle
+import app.lawnchair.oneui.OneUiSearchBarPosition
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -80,9 +81,6 @@ fun DockPreferences(modifier: Modifier = Modifier) {
     var dockBlurIntensity by remember {
         mutableIntStateOf(OneUiGlassPreferences.getDockBlurIntensity(context))
     }
-    var dockCrystalIntensity by remember {
-        mutableIntStateOf(OneUiGlassPreferences.getDockCrystalIntensity(context))
-    }
     var dockFrostyIntensity by remember {
         mutableIntStateOf(OneUiGlassPreferences.getDockFrostyIntensity(context))
     }
@@ -96,10 +94,9 @@ fun DockPreferences(modifier: Modifier = Modifier) {
         val backgroundMode = prefs2.hotseatBackgroundMode.getAdapter()
         val nativeMode = backgroundMode.state.value.takeIf {
             it in OneUiGlassStyle.OFF..OneUiGlassStyle.FROSTY
-        } ?: if (hotseatBgAdapter.state.value) OneUiGlassStyle.SOLID else OneUiGlassStyle.OFF
+        } ?: OneUiGlassStyle.OFF
         val selectedMode = OneUiGlassPreferences.resolveDockStyle(context, nativeMode)
         val selectedIntensity = when (selectedMode) {
-            OneUiGlassStyle.CRYSTAL -> dockCrystalIntensity
             OneUiGlassStyle.FROSTY -> dockFrostyIntensity
             else -> dockBlurIntensity
         }
@@ -115,9 +112,7 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                     },
                     entries = listOf(
                         ListPreferenceEntry(OneUiGlassStyle.OFF) { stringResource(R.string.dock_background_off) },
-                        ListPreferenceEntry(OneUiGlassStyle.SOLID) { stringResource(R.string.dock_background_solid) },
                         ListPreferenceEntry(OneUiGlassStyle.LIQUID_GLASS) { stringResource(R.string.dock_background_blur) },
-                        ListPreferenceEntry(OneUiGlassStyle.CRYSTAL) { stringResource(R.string.dock_background_crystal) },
                         ListPreferenceEntry(OneUiGlassStyle.FROSTY) { stringResource(R.string.dock_background_frosty) },
                     ),
                     label = stringResource(id = R.string.hotseat_background),
@@ -129,7 +124,6 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                         onValueChange = { value ->
                             OneUiGlassPreferences.setDockIntensity(context, selectedMode, value)
                             when (selectedMode) {
-                                OneUiGlassStyle.CRYSTAL -> dockCrystalIntensity = value
                                 OneUiGlassStyle.FROSTY -> dockFrostyIntensity = value
                                 else -> dockBlurIntensity = value
                             }
@@ -143,6 +137,23 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                 }
             }
             SearchBarPreference(SearchRoute.DOCK_SEARCH)
+            PreferenceGroup(heading = stringResource(R.string.search_bar_position)) {
+                ListPreference(
+                    adapter = prefs2.hotseatQsbPosition.getAdapter(),
+                    entries = listOf(
+                        ListPreferenceEntry(OneUiSearchBarPosition.ABOVE_DOCK) {
+                            stringResource(R.string.search_bar_position_above_dock)
+                        },
+                        ListPreferenceEntry(OneUiSearchBarPosition.BELOW_DOCK) {
+                            stringResource(R.string.search_bar_position_below_dock)
+                        },
+                        ListPreferenceEntry(OneUiSearchBarPosition.BELOW_AT_A_GLANCE) {
+                            stringResource(R.string.search_bar_position_below_at_a_glance)
+                        },
+                    ),
+                    label = stringResource(R.string.search_bar_position),
+                )
+            }
             GridSettings(prefs, prefs2)
             PreferenceGroup(heading = stringResource(id = R.string.icons)) {
                 SwitchPreference(
@@ -153,7 +164,6 @@ fun DockPreferences(modifier: Modifier = Modifier) {
         }
     }
 }
-
 @Composable
 fun HotseatBackgroundSettings(prefs: PreferenceManager, prefs2: PreferenceManager2) {
     DividerColumn {
@@ -282,9 +292,8 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
         val hotseatBackgroundModeAdapter = prefs2.hotseatBackgroundMode.getAdapter()
         val nativeMode = hotseatBackgroundModeAdapter.state.value.takeIf {
             it in OneUiGlassStyle.OFF..OneUiGlassStyle.FROSTY
-        } ?: if (hotseatBgAdapter.state.value) OneUiGlassStyle.SOLID else OneUiGlassStyle.OFF
+        } ?: OneUiGlassStyle.OFF
         val selectedMode = OneUiGlassPreferences.resolveDockStyle(context, nativeMode)
-        val crystalPreviewSafe = selectedMode == OneUiGlassStyle.CRYSTAL
 
         val adapters = listOf(
             prefs2.hotseatMode.getAdapter(),
@@ -330,20 +339,10 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxSize(),
                     )
                     key(adapters.map { it.state.value }.toTypedArray()) {
-                        if (crystalPreviewSafe) {
-                            SafeCrystalDockPreview(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 28.dp, vertical = 18.dp)
-                                    .fillMaxWidth()
-                                    .height(if (hotseatRows.getAdapter().state.value >= 2) 96.dp else 72.dp),
-                            )
-                        } else {
-                            DummyLauncherLayout(
-                                idp = createPreviewIdp { copy(numHotseatColumns = prefs.hotseatColumns.get()) },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        DummyLauncherLayout(
+                            idp = createPreviewIdp { copy(numHotseatColumns = prefs.hotseatColumns.get()) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
@@ -351,12 +350,3 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun SafeCrystalDockPreview(modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = modifier
-            .background(Color.White.copy(alpha = 0.16f), shape)
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)), shape),
-    )
-}

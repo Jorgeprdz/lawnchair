@@ -49,6 +49,8 @@ import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE
 
 import app.lawnchair.util.getFolderAnimDurationDelta
+import app.lawnchair.oneui.OneUiGlassPreferences
+import app.lawnchair.oneui.OneUiGlassStyle
 
 /** Holder for Animators created from [FolderAnimationSpringBuilderManager] */
 class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
@@ -318,18 +320,26 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 val isOpening = animationData.isOpening
                 val initialColor = app.lawnchair.util.resolveFolderPreviewColor(context)
                 val finalColor = app.lawnchair.util.resolveFolderBackgroundColor(context)
+                val oneUiGlassFolder = folder is OneUiFolder &&
+                    OneUiGlassStyle.isGlass(OneUiGlassPreferences.getFolderMode(context))
                 folderBackground.mutate()
-                folderBackground.setColor(if (isOpening) initialColor else finalColor)
-                // TODO: convert to spring animation?
-                animatorSet.play(
-                    ObjectAnimator.ofArgb(
-                            folderBackground,
-                            "color",
-                            if (isOpening) initialColor else finalColor,
-                            if (isOpening) finalColor else initialColor,
-                        )
-                        .apply { duration = animationData.defaultDuration.toLong() }
-                )
+                if (oneUiGlassFolder) {
+                    // Glass is rendered by OneUiFolder; the legacy drawable must stay transparent
+                    // or the spring close animation flashes a white rectangle.
+                    folderBackground.alpha = 0
+                } else {
+                    folderBackground.setColor(if (isOpening) initialColor else finalColor)
+                    // TODO: convert to spring animation?
+                    animatorSet.play(
+                        ObjectAnimator.ofArgb(
+                                folderBackground,
+                                "color",
+                                if (isOpening) initialColor else finalColor,
+                                if (isOpening) finalColor else initialColor,
+                            )
+                            .apply { duration = animationData.defaultDuration.toLong() }
+                    )
+                }
 
                 val footerAlphaDuration: Int
                 var footerStartDelay = 0

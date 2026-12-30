@@ -30,6 +30,7 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -40,6 +41,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.ViewDebug;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -75,6 +77,7 @@ import app.lawnchair.hotseat.HotseatPagedView;
 import app.lawnchair.hotseat.LawnchairHotseat;
 import app.lawnchair.oneui.OneUiGlassPreferences;
 import app.lawnchair.oneui.OneUiGlassStyle;
+import app.lawnchair.oneui.OneUiSearchBarPosition;
 import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import app.lawnchair.preferences2.PreferenceManager2;
@@ -350,9 +353,27 @@ public class Hotseat extends FrameLayout implements Insettable {
             return;
         }
         ensureGlassSurfaceRenderer(mGlassStyle);
+        applyGlassClip(mGlassSurface);
         int intensity = OneUiGlassPreferences.getDockIntensity(getContext(), mGlassStyle);
         if (usesGpuWallpaperBlur(mGlassStyle)) {
+            // Prefer Samsung's compositor blur for Blur/Frosty. It samples the live wallpaper
+            // surface directly (the WallpaperManager drawable is null for Samsung live walls),
+            // matching the native One UI dock instead of falling back to a translucent veil.
+            int blurBackendStyle = mGlassStyle == OneUiGlassStyle.LIQUID_GLASS
+                    ? OneUiGlassStyle.FROSTY : mGlassStyle;
+            if (SamsungGlassBlur.apply(mGlassSurface, blurBackendStyle, intensity,
+                    mGlassColor, mGlassCornerRadius)) {
+                mWallpaperBackdrop.clearGlassBlur();
+                mWallpaperBackdrop.setVisibility(GONE);
+                mGlassSurface.setBackground(createGlassOverlay(intensity));
+                mGlassSurface.setVisibility(VISIBLE);
+                mGlassIntensity = intensity;
+                mGlassNightMode = getResources().getConfiguration().uiMode
+                        & Configuration.UI_MODE_NIGHT_MASK;
+                return;
+            }
             SamsungGlassBlur.clear(mGlassSurface);
+            mWallpaperBackdrop.setVisibility(VISIBLE);
             configureWallpaperBackdrop(intensity);
             if (usesLiquidGlassRenderer(mGlassStyle)) {
                 configureLiquidGlass((LiquidGlassView) mGlassSurface, intensity);
@@ -366,8 +387,10 @@ public class Hotseat extends FrameLayout implements Insettable {
                     & Configuration.UI_MODE_NIGHT_MASK;
             return;
         }
+        int blurBackendStyle = mGlassStyle == OneUiGlassStyle.LIQUID_GLASS
+                ? OneUiGlassStyle.FROSTY : mGlassStyle;
         boolean nativeBlur = SamsungGlassBlur.apply(
-                mGlassSurface, mGlassStyle, intensity, mGlassColor, mGlassCornerRadius);
+                mGlassSurface, blurBackendStyle, intensity, mGlassColor, mGlassCornerRadius);
         mGlassSurface.setBackground(nativeBlur
                 ? OneUiGlassBackground.createDockOverlay(
                         mGlassSurface, mGlassStyle, mGlassColor, mGlassCornerRadius)
@@ -516,6 +539,22 @@ public class Hotseat extends FrameLayout implements Insettable {
         int right = Math.max(left, width - Math.max(0, mGlassInsetRight));
         int bottom = Math.max(top, height - Math.max(0, mGlassInsetBottom));
         mGlassSurface.layout(left, top, right, bottom);
+        applyGlassClip(mGlassSurface);
+    }
+
+    /** Every layer of the material must share the same rounded clip; otherwise the rectangular
+     * backdrop leaks out behind the rounded tint/edge layers. */
+    private void applyGlassClip(View view) {
+        if (view == null) return;
+        final float radius = mGlassCornerRadius;
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
+        view.setClipToOutline(true);
+        view.invalidateOutline();
     }
 
     @Override
@@ -879,19 +918,43 @@ public class Hotseat extends FrameLayout implements Insettable {
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int width = r - l;
         int height = b - t;
-        mWallpaperBackdrop.layout(0, 0, width, height);
-        if (usesGpuWallpaperBlur(mGlassStyle) && mWallpaperBackdrop.getVisibility() == VISIBLE) {
-            configureWallpaperBackdrop(OneUiGlassPreferences.getDockIntensity(
-                    getContext(), mGlassStyle));
-        }
         int paddingLeft = getPaddingLeft();
         int paddingRight = getPaddingRight();
         int paddingTop = getPaddingTop();
         int paddingBottom = getPaddingBottom();
 
         DeviceProfile dp = mActivity.getDeviceProfile();
-        mIconsContainer.layout(paddingLeft, paddingTop, width - paddingRight,
-                height - paddingBottom);
+        int qsbHeight = dp.getHotseatProfile().getQsbHeight();
+        int position = PreferenceCacheExtensionsKt.firstCached(
+                preferenceManager2.getHotseatQsbPosition());
+        boolean qsbAtTop = !dp.isQsbInline
+                && (position == OneUiSearchBarPosition.ABOVE_DOCK
+                || position == OneUiSearchBarPosition.BELOW_AT_A_GLANCE);
+        int qsbTop;
+        int qsbBottom;
+        if (dp.isQsbInline) {
+            qsbTop = height - dp.getQsbOffsetY() - qsbHeight;
+            qsbBottom = qsbTop + qsbHeight;
+        } else if (qsbAtTop) {
+            qsbTop = paddingTop;
+            qsbBottom = qsbTop + qsbHeight;
+        } else if (position == OneUiSearchBarPosition.BELOW_AT_A_GLANCE) {
+            // At-a-Glance lives in the workspace, while this QSB is hosted by
+            // the dock.  The closest valid dock placement is the top edge of
+            // the dock; using screen coordinates here produces inverted bounds
+            // and hides the dock icons.
+            qsbTop = paddingTop;
+            qsbBottom = qsbTop + qsbHeight;
+        } else {
+            qsbBottom = height - dp.getQsbOffsetY();
+            qsbTop = qsbBottom - qsbHeight;
+        }
+        int iconTop = qsbAtTop ? qsbBottom + dp.hotseatBorderSpace : paddingTop;
+        int iconBottom = qsbAtTop ? height - paddingBottom : qsbTop - dp.hotseatBorderSpace;
+        if (iconBottom < iconTop) {
+            iconBottom = iconTop;
+        }
+        mIconsContainer.layout(paddingLeft, iconTop, width - paddingRight, iconBottom);
 
         int containerWidth = mIconsContainer.getWidth();
         int containerHeight = mIconsContainer.getHeight();
@@ -920,9 +983,19 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
         int right = left + qsbMeasuredWidth;
 
-        int bottom = height - dp.getQsbOffsetY();
-        int top = bottom - dp.getHotseatProfile().getQsbHeight();
-        mQsb.layout(left, top, right, bottom);
+        mQsb.layout(left, qsbTop, right, qsbBottom);
+        mQsb.setTranslationY(0f);
+
+        // The QSB may intentionally extend below the measured hotseat bounds. Keep the
+        // Frosty/Liquid surface continuous with the search bar instead of clipping it at the
+        // icon band. This uses the actual QSB geometry and therefore preserves all dock sliders.
+        int surfaceHeight = Math.max(height, qsbBottom);
+        mWallpaperBackdrop.layout(0, 0, width, surfaceHeight);
+        if (usesGpuWallpaperBlur(mGlassStyle) && mWallpaperBackdrop.getVisibility() == VISIBLE) {
+            configureWallpaperBackdrop(OneUiGlassPreferences.getDockIntensity(
+                    getContext(), mGlassStyle));
+        }
+        layoutGlassSurface(width, surfaceHeight);
     }
 
     /**

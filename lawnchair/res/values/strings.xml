@@ -816,6 +816,10 @@
 
     <string name="search_bar_label">Search bar</string>
     <string name="search_bar_settings">Search bar settings</string>
+    <string name="search_bar_position">Search bar position</string>
+    <string name="search_bar_position_above_dock">Above dock</string>
+    <string name="search_bar_position_below_dock">Below dock</string>
+    <string name="search_bar_position_below_at_a_glance">Below At a Glance</string>
     <string name="hotseat_mode_label">Search bar widget</string>
     <string name="hotseat_mode_disabled">Disabled</string>
     <string name="hotseat_mode_lawnchair" translatable="false">Lawnchair</string>
@@ -1135,6 +1139,7 @@
     <string name="dock_background_off">Off</string>
     <string name="dock_background_solid">Solid</string>
     <string name="dock_background_blur">Liquid Glass</string>
+    <string name="app_drawer_blur_intensity">Drawer blur intensity</string>
     <string name="dock_background_crystal">Crystal</string>
     <string name="widget_grid_preserved">Previous grid kept so your widgets remain in place</string>
 </resources>

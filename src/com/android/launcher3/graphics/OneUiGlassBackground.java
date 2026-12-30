@@ -11,9 +11,13 @@ package com.android.launcher3.graphics;
 
 import android.content.res.Configuration;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -81,7 +85,8 @@ public final class OneUiGlassBackground {
         float density = host.getResources().getDisplayMetrics().density;
         haze.setStroke(Math.max(1, Math.round(density)),
                 alphaColor(Color.WHITE, profile.highlightAlpha));
-        return new LayerDrawable(new Drawable[] {tint, haze});
+        return new LayerDrawable(new Drawable[] {tint, haze,
+                createGrain(host, cornerRadius, intensityPercent)});
     }
 
     private static Drawable buildSurface(View host, int style, int color,
@@ -92,9 +97,13 @@ public final class OneUiGlassBackground {
             return new ColorDrawable(Color.TRANSPARENT);
         }
         if (style == OneUiGlassStyle.CRYSTAL || style == OneUiGlassStyle.LIQUID_GLASS) {
-            return OneUiCrystalRenderer.create(host, style, color, cornerRadius, intensity,
-                    wallpaperOnlyFolderBackdrop
+            Drawable crystal = OneUiCrystalRenderer.create(host, style, color, cornerRadius,
+                    intensity, wallpaperOnlyFolderBackdrop
                             && OneUiGlassStyle.usesWallpaperOnlyFolderBackdrop(style));
+            return style == OneUiGlassStyle.LIQUID_GLASS
+                    ? new LayerDrawable(new Drawable[] {crystal,
+                            createGrain(host, cornerRadius, intensity)})
+                    : crystal;
         }
         if (intensity == 0) {
             return new ColorDrawable(Color.TRANSPARENT);
@@ -157,9 +166,69 @@ public final class OneUiGlassBackground {
                     alphaColor(hazeColor, profile.hazeAlpha));
             haze.setStroke(Math.max(1, Math.round(density)),
                     alphaColor(Color.WHITE, profile.highlightAlpha));
-            return new LayerDrawable(new Drawable[] {base, haze});
+            return new LayerDrawable(new Drawable[] {base, haze,
+                    createGrain(host, cornerRadius, intensity)});
         }
         return base;
+    }
+
+    /** Very low-contrast fine grain; it breaks up perfectly flat blur without adding visible noise. */
+    private static Drawable createGrain(View host, float cornerRadius, int intensity) {
+        float density = host.getResources().getDisplayMetrics().density;
+        int alpha = Math.round(4f + 8f * clamp(intensity, 0, 100) / 100f);
+        return new GrainDrawable(cornerRadius, density, alpha);
+    }
+
+    private static final class GrainDrawable extends Drawable {
+        private final float mCornerRadius;
+        private final float mDensity;
+        private final int mAlpha;
+        private final android.graphics.Paint mPaint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private BitmapShader mShader;
+
+        GrainDrawable(float cornerRadius, float density, int alpha) {
+            mCornerRadius = cornerRadius;
+            mDensity = density;
+            mAlpha = alpha;
+        }
+
+        @Override
+        protected void onBoundsChange(android.graphics.Rect bounds) {
+            super.onBoundsChange(bounds);
+            if (mShader == null) {
+                int size = Math.max(32, Math.round(48f * mDensity));
+                Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                int seed = 0x13579BDF;
+                for (int y = 0; y < size; y++) {
+                    for (int x = 0; x < size; x++) {
+                        seed = seed * 1103515245 + 12345;
+                        int a = ((seed >>> 24) & 0x0F) < 8 ? mAlpha : 0;
+                        bitmap.setPixel(x, y, Color.argb(a, 255, 255, 255));
+                    }
+                }
+                mShader = new BitmapShader(bitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (mShader == null) return;
+            android.graphics.Rect bounds = getBounds();
+            int save = canvas.save();
+            Path clip = new Path();
+            clip.addRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    mCornerRadius, mCornerRadius, Path.Direction.CW);
+            canvas.clipPath(clip);
+            mPaint.setShader(mShader);
+            canvas.drawRect(bounds, mPaint);
+            mPaint.setShader(null);
+            canvas.restoreToCount(save);
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(ColorFilter filter) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     static int resolveTintAlpha(int sourceAlpha, OneUiGlassProfile profile,
@@ -255,9 +324,13 @@ public final class OneUiGlassBackground {
         }
 
         private int resolveIntensity(int style) {
-            return mDockControlled
-                    ? OneUiGlassPreferences.getDockIntensity(mHost.getContext(), style)
-                    : OneUiGlassPreferences.getFolderIntensity(mHost.getContext(), style);
+            if (mDockControlled) {
+                return OneUiGlassPreferences.getDockIntensity(mHost.getContext(), style);
+            }
+            if (style == OneUiGlassStyle.FROSTY || style == OneUiGlassStyle.LIQUID_GLASS) {
+                return OneUiGlassPreferences.getDrawerBlurIntensity(mHost.getContext());
+            }
+            return OneUiGlassPreferences.getFolderIntensity(mHost.getContext(), style);
         }
 
         private void ensureDelegate() {

@@ -11,6 +11,7 @@ import android.view.View;
 
 import com.android.launcher3.graphics.OneUiGlassBackground;
 import com.android.launcher3.graphics.ShapeDelegate;
+import com.android.launcher3.graphics.PathWrapper;
 import com.android.launcher3.views.ActivityContext;
 
 import app.lawnchair.oneui.OneUiGlassPreferences;
@@ -89,7 +90,7 @@ public class OneUiPreviewBackground extends PreviewBackground {
         mGlass.setBounds(left, top, left + diameter, top + diameter);
 
         int save = canvas.save();
-        canvas.clipPath(getClipPath());
+        canvas.clipPath(getClipPath().getPath());
         mGlass.draw(canvas);
         canvas.restoreToCount(save);
         drawShadow(canvas);

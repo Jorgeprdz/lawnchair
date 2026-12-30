@@ -382,6 +382,11 @@ public class AllAppsTransitionController
         }
 
         float targetProgress = toState.getVerticalProgress(mLauncher);
+        if (ALL_APPS.equals(toState) && mLauncher.isInState(NORMAL)) {
+            // Apply the drawer backdrop before the transition's first frame so it does not
+            // appear translucent first and blur one frame later.
+            mLauncher.getAppsView().prepareOneUiDrawerBlur();
+        }
         if (Float.compare(mProgress, targetProgress) == 0) {
             setAlphas(toState, config, builder);
             // Fail fast

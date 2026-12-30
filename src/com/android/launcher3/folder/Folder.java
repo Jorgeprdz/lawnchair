@@ -886,6 +886,12 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         Log.d("b/383526431", "animateOpen: content child count after cancelling"
                 + " animation: " + mContent.getTotalChildCount());
 
+        // Prepare the backdrop before creating/starting the reveal so opening is one continuous
+        // transition instead of opening at the icon and applying blur on the following frame.
+        if (this instanceof OneUiFolder oneUiFolder) {
+            oneUiFolder.prepareOpenBackdropBlur();
+        }
+
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
 
@@ -1082,6 +1088,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     if (Utilities.ATLEAST_R) {
                         setWindowInsetsAnimationCallback(mKeyboardInsetAnimationCallback);
                     }
+                }
+                if (Folder.this instanceof OneUiFolder oneUiFolder) {
+                    oneUiFolder.finishCloseBackdropBlur();
                 }
                 closeComplete(true);
                 announceAccessibilityChanges();
@@ -1415,6 +1424,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         sTempRect.set(mActivityContext.getFolderBoundingBox());
         int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
         int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
+        // OneUI folders use a centered macOS-style presentation. Set the final position before
+        // creating the reveal animator so the first frame does not appear at the icon and then
+        // jump to the center on the next layout pass.
+        if (this instanceof OneUiFolder) {
+            left = sTempRect.centerX() - width / 2;
+            top = sTempRect.centerY() - height / 2;
+            left = Utilities.boundToRange(left, sTempRect.left, sTempRect.right - width);
+            top = Utilities.boundToRange(top, sTempRect.top, sTempRect.bottom - height);
+        }
         int[] inOutPosition = new int[]{left, top};
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];

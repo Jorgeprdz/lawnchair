@@ -66,7 +66,8 @@ object OneUiGlassStyle {
             // Frosty samples only the wallpaper, so a stronger open-folder veil is needed to
             // dim widgets drawn by the launcher behind it. Keep Liquid Glass lighter.
             LIQUID_GLASS -> (8f + 8f * strength).toInt()
-            FROSTY -> (48f + 48f * strength).toInt()
+            // Keep the open-folder contour translucent; the backdrop blur supplies the depth.
+            FROSTY -> (20f + 24f * strength).toInt()
             else -> 0
         }
     }

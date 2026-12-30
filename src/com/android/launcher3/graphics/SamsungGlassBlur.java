@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.util.Log;
 import android.view.View;
+import android.view.WindowManager;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -37,6 +38,20 @@ public final class SamsungGlassBlur {
             float cornerRadius) {
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || !OneUiGlassStyle.isGlass(style) || intensityPercent <= 0) {
+            clear(view);
+            return false;
+        }
+
+        // SemBlurInfo is a cross-window compositor effect.  On devices that report it disabled,
+        // accepting the reflective call as "active" only paints a tinted surface and suppresses
+        // our real wallpaper fallback.
+        try {
+            WindowManager wm = view.getContext().getSystemService(WindowManager.class);
+            if (wm == null || !wm.isCrossWindowBlurEnabled()) {
+                clear(view);
+                return false;
+            }
+        } catch (RuntimeException | LinkageError unavailable) {
             clear(view);
             return false;
         }
@@ -124,7 +139,10 @@ public final class SamsungGlassBlur {
         } else {
             dp = OneUiGlassProfile.create(style, Math.round(strength * 100f), dark).radiusDp;
         }
-        return Math.max(1, Math.round(dp * density));
+        // One UI's dock uses a broad backdrop blur rather than a faint translucent tint.
+        // Keep the material transparent, but give the compositor enough radius to visibly
+        // diffuse wallpaper detail behind dock and folder surfaces.
+        return Math.max(1, Math.round(dp * density * 1.28f));
     }
 
     private static int backgroundColor(int style, float strength, int source, boolean dark) {
@@ -139,6 +157,8 @@ public final class SamsungGlassBlur {
             alphaScale = profile.tintAlphaScale;
         }
         int alpha = clamp(Math.round(Color.alpha(source) * alphaScale), 0, 255);
+        int minimumAlpha = style == OneUiGlassStyle.FROSTY ? 82 : 56;
+        alpha = Math.max(alpha, minimumAlpha);
         return Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb));
     }
 

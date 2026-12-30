@@ -35,6 +35,7 @@ import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.gestures.handlers.SleepMode
 import app.lawnchair.gestures.type.GestureType
 import app.lawnchair.hotseat.HotseatMode
+import app.lawnchair.oneui.OneUiGlassStyle
 import app.lawnchair.icons.CustomAdaptiveIconDrawable
 import app.lawnchair.icons.shape.IconShape
 import app.lawnchair.icons.shape.IconShapeManager
@@ -236,10 +237,10 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = ColorOption.fromString(context.getString(R.string.config_default_accent_color)),
     )
 
-    // -1 preserves the legacy background switch until a mode is explicitly selected.
+    // New installs use the visible wallpaper-backed blur. Existing stored values are preserved.
     val hotseatBackgroundMode = preference(
         key = intPreferencesKey("hotseat_background_mode"),
-        defaultValue = -1,
+        defaultValue = OneUiGlassStyle.FROSTY,
         onSet = { reloadHelper.refreshGlass() },
     )
 
@@ -264,6 +265,12 @@ class PreferenceManager2 @Inject constructor(
         save = ColorOption::toString,
         onSet = { reloadHelper.recreate() },
         defaultValue = ColorOption.fromString(context.getString(R.string.config_default_app_drawer_bg_color)),
+    )
+
+    val appDrawerBlurIntensity = preference(
+        key = intPreferencesKey(name = "app_drawer_blur_intensity"),
+        defaultValue = 70,
+        onSet = { reloadHelper.recreate() },
     )
 
     val appDrawerSearchBarBackground = preference(
@@ -338,6 +345,12 @@ class PreferenceManager2 @Inject constructor(
     val hotseatQsbForceWebsite = preference(
         key = booleanPreferencesKey(name = "dock_search_bar_force_website"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_dock_search_bar_force_website),
+    )
+
+    val hotseatQsbPosition = preference(
+        key = intPreferencesKey(name = "dock_search_bar_position"),
+        defaultValue = app.lawnchair.oneui.OneUiSearchBarPosition.BELOW_DOCK,
+        onSet = { reloadHelper.reloadGrid() },
     )
 
     val accentColor = preference(

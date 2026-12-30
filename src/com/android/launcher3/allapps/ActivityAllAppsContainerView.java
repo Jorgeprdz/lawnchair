@@ -119,6 +119,9 @@ import app.lawnchair.allapps.LawnchairAlphabeticalAppsList;
 import app.lawnchair.font.FontManager;
 import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.oneui.OneUiGlassPreferences;
+import app.lawnchair.oneui.OneUiGlassStyle;
+import com.android.launcher3.graphics.SamsungGlassBlur;
 import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.util.LawnchairUtilsKt;
 import app.lawnchair.ui.StretchRecyclerViewContainer;
@@ -369,6 +372,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
         // LC-Note: Update our allapps cached colour
         updateBottomSheetBackgroundColor();
+        applyOneUiDrawerBlur();
 
         updateBackgroundVisibility(mActivityContext.getDeviceProfile());
         mSearchUiManager.initializeSearch(this);
@@ -377,6 +381,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        applyOneUiDrawerBlur();
         if (isSearchBarFloating()) {
             mActivityContext.getDragLayer().addView(mSearchContainer);
             mSearchUiDelegate.onInitializeSearchBar();
@@ -402,6 +407,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     @Override
     protected void onDetachedFromWindow() {
+        SamsungGlassBlur.clear(mBottomSheetBackground);
         super.onDetachedFromWindow();
         mActivityContext.removeOnDeviceProfileChangeListener(this);
         if (mCrossWindowBlurListener != null) {
@@ -999,9 +1005,31 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         int newColor = LawnchairUtilsKt.getAllAppsBackgroundColor(mActivityContext, defaultColor);
         if (mCachedBottomSheetBgColor != newColor) {
             mCachedBottomSheetBgColor = newColor;
+            applyOneUiDrawerBlur();
             return true;
         }
         return false;
+    }
+
+    /** Applies the same Samsung compositor blur used by One UI Quick Settings to the app drawer. */
+    private void applyOneUiDrawerBlur() {
+        if (mBottomSheetBackground == null || !isAttachedToWindow()) return;
+        int intensity = PreferenceCacheExtensionsKt.firstCached(pref2.getAppDrawerBlurIntensity());
+        int color = mCachedBottomSheetBgColor;
+        if (color == 0) color = Color.argb(96, 255, 255, 255);
+        boolean applied = SamsungGlassBlur.apply(mBottomSheetBackground,
+                OneUiGlassStyle.FROSTY, intensity, color,
+                Themes.getDialogCornerRadius(getContext()));
+        if (applied) {
+            int alpha = Math.max(64, Math.min(150, Color.alpha(color)));
+            mBottomSheetBackground.setBackgroundColor(ColorUtils.setAlphaComponent(color, alpha));
+        }
+        mBottomSheetBackground.invalidate();
+    }
+
+    /** Prepares the drawer material before the all-apps transition renders its first frame. */
+    public void prepareOneUiDrawerBlur() {
+        applyOneUiDrawerBlur();
     }
 
     boolean isBackgroundBlurEnabled() {
@@ -1434,6 +1462,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        // The drawer blur intensity preference can change while this view remains attached.
+        // Re-apply here; SamsungGlassBlur internally skips reflection when its inputs are
+        // unchanged, so this keeps the slider live without doing per-frame work.
+        applyOneUiDrawerBlur();
         super.dispatchDraw(canvas);
 
         if (mNavBarScrimHeight > 0) {

@@ -1,0 +1,11 @@
+# Noche · Lawnchair OneUI
+
+Rama local `local/oneui-dock-noche`. Referencia visual de One UI proporcionada por el usuario. Prueba sobre el teléfono por ADB con instalación -r, sin borrar datos. El fondo Samsung sigue en manos del usuario. Comparación estática pendiente.
+
+## Base instalada 02:17
+
+Se retiraron las sondas temporales de foco y las tres miniaturas de diagnóstico del caché privado. Se conservó el trabajo local preexistente en el primer commit de esta rama como punto de comparación. Las lecturas del dock se separaron de las del cajón en Hotseat y en la selección del material. Actualización aceptada y pruebas unitarias de la variante ejecutadas. El dock conserva Frosty 100, cajón 15. Instalación limpia pendiente. [Inicio](Noche-evidencia/base.png).
+
+El sistema respondió Blur supported on device: false, Blur enabled: false. La API devolvió false en Lawnchair con ahorro apagado. El servicio de capas de Samsung se identifica como activo. La prueba directa de archivo de sistema, peekDrawable y getDrawable mostró la foto aplicada. La vista descartaba todo servicio de fondo antes de invocar getDrawable. El aviso sobre null describía el campo interno. La capa tintada por sí sola FALLA.
+
+La prueba anterior de leave-behind FALLA. El rectángulo persistió y el cambio se revirtió. El callback de FolderIcon oculta el preview tras dibujar los hijos. La capa hija de vidrio requiere una prueba aislada. Panel abierto y dock se evalúan por separado.

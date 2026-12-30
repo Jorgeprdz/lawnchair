@@ -120,24 +120,31 @@ public class OneUiFolderIcon extends FolderIcon {
         }
 
         int color = preview.getBgColor();
-        int intensity = OneUiGlassPreferences.getFolderIntensity(getContext(), mode);
+        int intensity = (mode == OneUiGlassStyle.FROSTY
+                || mode == OneUiGlassStyle.LIQUID_GLASS)
+                ? OneUiGlassPreferences.getDrawerBlurIntensity(getContext())
+                : OneUiGlassPreferences.getFolderIntensity(getContext(), mode);
         int nightMode = getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
         boolean wallpaperBackdrop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && OneUiGlassStyle.usesWallpaperSnapshotForFolder(mode);
+                    && OneUiGlassStyle.usesWallpaperSnapshotForFolder(mode);
         if (wallpaperBackdrop) refreshBackdropPositionAfterMove();
         boolean nativeBlur;
         if (wallpaperBackdrop) {
             SamsungGlassBlur.clear(mGlassSurface);
             ((OneUiFrostedBackdropView) mGlassSurface).configure(color, corner, intensity);
             nativeBlur = false;
-        } else if (mode == OneUiGlassStyle.LIQUID_GLASS || mode == OneUiGlassStyle.FROSTY) {
-            SamsungGlassBlur.clear(mGlassSurface);
+        } else if (mode == OneUiGlassStyle.LIQUID_GLASS
+                || mode == OneUiGlassStyle.FROSTY) {
             ((OneUiFrostedBackdropView) mGlassSurface).clearGlass();
-            nativeBlur = false;
+            nativeBlur = SamsungGlassBlur.apply(mGlassSurface,
+                    mode == OneUiGlassStyle.LIQUID_GLASS ? OneUiGlassStyle.FROSTY : mode,
+                    intensity, color, corner);
         } else {
             ((OneUiFrostedBackdropView) mGlassSurface).clearGlass();
-            nativeBlur = SamsungGlassBlur.apply(mGlassSurface, mode, intensity, color, corner);
+            nativeBlur = SamsungGlassBlur.apply(mGlassSurface,
+                    mode == OneUiGlassStyle.LIQUID_GLASS ? OneUiGlassStyle.FROSTY : mode,
+                    intensity, color, corner);
         }
         mNativeGlassActive = nativeBlur || mode == OneUiGlassStyle.FROSTY;
 
@@ -145,7 +152,11 @@ public class OneUiFolderIcon extends FolderIcon {
                 || nightMode != mLastNightMode || Math.abs(corner - mLastCorner) >= 0.5f
                 || (nativeBlur || wallpaperBackdrop) != mLastNative) {
             if (!wallpaperBackdrop) {
-                Drawable material = nativeBlur
+                Drawable material = nativeBlur && (mode == OneUiGlassStyle.FROSTY
+                        || mode == OneUiGlassStyle.LIQUID_GLASS)
+                        ? OneUiGlassBackground.createFrostyBackdropOverlay(
+                                mGlassSurface, color, corner, intensity)
+                        : nativeBlur
                         ? OneUiGlassBackground.createFolderOverlay(mGlassSurface, color, corner)
                         : OneUiGlassBackground.createFolder(mGlassSurface, color, corner);
                 mGlassSurface.setBackground(material);

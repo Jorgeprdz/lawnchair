@@ -56,6 +56,8 @@ import java.util.List;
 
 import app.lawnchair.gestures.folder.CoverOpenAnimationParams;
 import app.lawnchair.gestures.folder.FolderCoverMode;
+import app.lawnchair.oneui.OneUiGlassPreferences;
+import app.lawnchair.oneui.OneUiGlassStyle;
 import app.lawnchair.util.LawnchairUtilsKt;
 
 /**
@@ -193,9 +195,21 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         // Set up the Folder background (respects Lawnchair folder color pref).
         int initialColor = LawnchairUtilsKt.resolveFolderPreviewColor(mContext);
         int finalColor = LawnchairUtilsKt.resolveFolderBackgroundColor(mContext);
+        // Glass folders render their material in OneUiFolder.dispatchDraw(). Do not animate the
+        // legacy solid drawable underneath: on close that drawable otherwise paints a full white
+        // rectangle for one frame before the folder is removed.
+        boolean oneUiGlassFolder = mFolder instanceof OneUiFolder
+                && OneUiGlassStyle.isGlass(OneUiGlassPreferences.getFolderMode(mContext));
 
         mFolderBackground.mutate();
-        mFolderBackground.setColor(mIsOpening ? initialColor : finalColor);
+        if (!oneUiGlassFolder) {
+            mFolderBackground.setColor(mIsOpening ? initialColor : finalColor);
+        } else {
+            // Keep the legacy drawable fully transparent for the entire animation. The glass
+            // material is drawn by OneUiFolder; this prevents a transient opaque frame when the
+            // reveal clip is being reversed on close.
+            mFolderBackground.setAlpha(0);
+        }
 
         // Set up the reveal animation that clips the Folder.
         int totalOffsetX = paddingOffsetX + previewItemOffsetX;
@@ -222,8 +236,12 @@ public class FolderAnimationManager implements FolderAnimationCreator {
             play(a, anim);
         }
 
-        mBgColorAnimator = getAnimator(mFolderBackground, "color", initialColor, finalColor);
-        play(a, mBgColorAnimator);
+        if (oneUiGlassFolder) {
+            mBgColorAnimator = null;
+        } else {
+            mBgColorAnimator = getAnimator(mFolderBackground, "color", initialColor, finalColor);
+            play(a, mBgColorAnimator);
+        }
         play(a, getAnimator(mFolder, View.TRANSLATION_X, xDistance, 0f));
         play(a, getAnimator(mFolder, View.TRANSLATION_Y, yDistance, 0f));
         // LC-Note: Fix cover icon scale

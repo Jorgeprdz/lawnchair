@@ -57,13 +57,20 @@ object OneUiGlassPreferences {
     @JvmStatic
     fun resolveDockStyle(context: Context, nativeMode: Int): Int {
         val normalized = OneUiGlassStyle.normalize(nativeMode)
-        return if (
+        val resolved = if (
             normalized == OneUiGlassStyle.CRYSTAL &&
             prefs(context).getBoolean(LEGACY_DOCK_FROSTY, false)
         ) {
             OneUiGlassStyle.FROSTY
         } else {
             normalized
+        }
+        return when (resolved) {
+            // Solid and Crystal were removed from the user-facing selector. Existing values
+            // migrate to the closest supported material without invalidating the preference.
+            OneUiGlassStyle.SOLID -> OneUiGlassStyle.OFF
+            OneUiGlassStyle.CRYSTAL -> OneUiGlassStyle.LIQUID_GLASS
+            else -> resolved
         }
     }
 
@@ -127,7 +134,11 @@ object OneUiGlassPreferences {
         return if (mode == OneUiGlassStyle.FOLDER_FOLLOW_DOCK) {
             mode
         } else {
-            OneUiGlassStyle.normalize(mode)
+            when (OneUiGlassStyle.normalize(mode)) {
+                OneUiGlassStyle.SOLID -> OneUiGlassStyle.OFF
+                OneUiGlassStyle.CRYSTAL -> OneUiGlassStyle.LIQUID_GLASS
+                else -> OneUiGlassStyle.normalize(mode)
+            }
         }
     }
 
@@ -143,7 +154,7 @@ object OneUiGlassPreferences {
         val dockMode = if (storedDockMode in OneUiGlassStyle.OFF..OneUiGlassStyle.FROSTY) {
             storedDockMode
         } else if (PreferenceManager.getInstance(context).hotseatBG.get()) {
-            OneUiGlassStyle.SOLID
+            OneUiGlassStyle.OFF
         } else {
             OneUiGlassStyle.OFF
         }
@@ -275,4 +286,9 @@ object OneUiGlassPreferences {
         setFolderCrystalIntensity(context, value)
         setFolderFrostyIntensity(context, value)
     }
+
+    /** Shared blur control used by the app drawer, dock, and closed-folder blur surfaces. */
+    @JvmStatic
+    fun getDrawerBlurIntensity(context: Context): Int =
+        PreferenceManager2.getInstance(context).appDrawerBlurIntensity.firstCached()
 }

@@ -9,17 +9,21 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
 
 import com.android.launcher3.R;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.graphics.OneUiGlassBackground;
 import com.android.launcher3.graphics.OneUiFrostedBackdropView;
 import com.android.launcher3.graphics.SamsungGlassBlur;
+import com.android.launcher3.graphics.PathWrapper;
 
 import app.lawnchair.oneui.OneUiGlassPreferences;
 import app.lawnchair.oneui.OneUiGlassStyle;
@@ -27,7 +31,7 @@ import app.lawnchair.util.LawnchairUtilsKt;
 
 /** Open Folder wrapper adding the same shared glass material used by the dock. */
 public class OneUiFolder extends Folder {
-    private Path mOneUiClipPath;
+    private PathWrapper mOneUiClipPath;
     private final Paint mOpenFolderVeilPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.Rect mEmptyBackdropClip = new android.graphics.Rect();
     private Drawable mGlass;
@@ -37,16 +41,58 @@ public class OneUiFolder extends Folder {
     private int mLastNightMode = Integer.MIN_VALUE;
     private boolean mLastNativeBlur;
     private OneUiFrostedBackdropView mFrostyBackdrop;
+    private boolean mOpenBackdropBlurApplied;
+
+    private float getMacFolderRadius() {
+        return 28f * getResources().getDisplayMetrics().density;
+    }
 
     public OneUiFolder(Context context, AttributeSet attrs) {
         super(context, attrs);
     }
 
     @Override
+    public void draw(Canvas canvas) {
+        // Hide the legacy animated drawable before View.draw() paints it; otherwise closing a
+        // glass folder flashes a large white rectangle for one frame.
+        int mode = OneUiGlassPreferences.getFolderMode(getContext());
+        Drawable solid = super.getBackground();
+        if (solid != null) {
+            solid.setAlpha(mode == OneUiGlassStyle.SOLID
+                    ? LawnchairUtilsKt.getFolderBackgroundAlpha(getContext()) : 0);
+        }
+        float radius = getMacFolderRadius();
+        int save = canvas.save();
+        android.graphics.Path rounded = new android.graphics.Path();
+        rounded.addRoundRect(0, 0, getWidth(), getHeight(), radius, radius,
+                android.graphics.Path.Direction.CW);
+        canvas.clipPath(rounded);
+        super.draw(canvas);
+        canvas.restoreToCount(save);
+    }
+
+    @Override
     protected void onFinishInflate() {
         super.onFinishInflate();
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                float radius = getMacFolderRadius();
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        setClipToOutline(true);
         mFrostyBackdrop = new OneUiFrostedBackdropView(getContext());
         mFrostyBackdrop.setVisibility(View.GONE);
+        ViewOutlineProvider glassOutline = new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                float radius = getMacFolderRadius();
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        };
+        mFrostyBackdrop.setOutlineProvider(glassOutline);
+        mFrostyBackdrop.setClipToOutline(true);
         // Keep this child out of LinearLayout measurement; it is laid over the folder bounds
         // immediately before dispatchDraw so the existing folder content keeps its geometry.
         addView(mFrostyBackdrop, 0, new LinearLayout.LayoutParams(0, 0));
@@ -69,13 +115,16 @@ public class OneUiFolder extends Folder {
     }
 
     @Override
-    public void setClipPath(Path clipPath) {
+    public void setClipPath(PathWrapper clipPath) {
         mOneUiClipPath = clipPath;
         super.setClipPath(clipPath);
     }
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        // The depth blur is installed before the opening animator starts and removed after the
+        // closing animator ends.  Do not install/remove it from dispatchDraw: doing so makes the
+        // first frame a different composition and produces the visible two-step transition.
         int mode = OneUiGlassPreferences.getFolderMode(getContext());
         Drawable solid = super.getBackground();
         int solidAlpha = LawnchairUtilsKt.getFolderBackgroundAlpha(getContext());
@@ -102,7 +151,7 @@ public class OneUiFolder extends Folder {
                         OneUiGlassPreferences.getFolderIntensity(getContext(), mode));
                 mFrostyBackdrop.setVisibility(View.VISIBLE);
                 int backdropSave = canvas.save();
-                if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath);
+                if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath.getPath());
                 mFrostyBackdrop.draw(canvas);
                 canvas.restoreToCount(backdropSave);
                 drawOpenFolderVeil(canvas, glassTint, mode, intensity);
@@ -118,9 +167,9 @@ public class OneUiFolder extends Folder {
                 mFrostyBackdrop.setVisibility(View.GONE);
             }
             boolean nativeBlur;
-            if (mode == OneUiGlassStyle.LIQUID_GLASS || mode == OneUiGlassStyle.FROSTY) {
-                SamsungGlassBlur.clear(this);
-                nativeBlur = false;
+            if (mode == OneUiGlassStyle.FROSTY) {
+                nativeBlur = SamsungGlassBlur.apply(this, mode, Math.min(60, intensity),
+                        glassColor, corners);
             } else {
                 nativeBlur = SamsungGlassBlur.apply(this, mode, intensity, glassColor, corners);
             }
@@ -129,7 +178,11 @@ public class OneUiFolder extends Folder {
                     || glassColor != mLastGlassColor
                     || nightMode != mLastNightMode || nativeBlur != mLastNativeBlur) {
                 if (mGlass != null) mGlass.setVisible(false, false);
-                mGlass = nativeBlur
+                mGlass = nativeBlur && (mode == OneUiGlassStyle.FROSTY
+                        || mode == OneUiGlassStyle.LIQUID_GLASS)
+                        ? OneUiGlassBackground.createFrostyBackdropOverlay(
+                                this, glassColor, corners, intensity)
+                        : nativeBlur
                         ? OneUiGlassBackground.createFolderOverlay(this, glassColor, corners)
                         : OneUiGlassBackground.createFolder(this, glassColor, corners);
                 mLastGlassColor = glassColor;
@@ -140,7 +193,7 @@ public class OneUiFolder extends Folder {
             }
             mGlass.setBounds(0, 0, getWidth(), getHeight());
             int save = canvas.save();
-            if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath);
+            if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath.getPath());
             mGlass.draw(canvas);
             canvas.restoreToCount(save);
             drawOpenFolderVeil(canvas, glassTint, mode, intensity);
@@ -162,14 +215,40 @@ public class OneUiFolder extends Folder {
         super.dispatchDraw(canvas);
     }
 
+    /** Enables the launcher backdrop before the first opening-animation frame is rendered. */
+    void prepareOpenBackdropBlur() {
+        applyOpenBackdropBlur();
+    }
+
+    /** Keeps the blur through the close animation and releases it only after the folder is gone. */
+    void finishCloseBackdropBlur() {
+        clearOpenBackdropBlur();
+    }
+
+    private void applyOpenBackdropBlur() {
+        if (mOpenBackdropBlurApplied || !(mActivityContext instanceof Launcher launcher)) return;
+        float radius = 18f * getResources().getDisplayMetrics().density;
+        RenderEffect effect = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP);
+        for (View target : launcher.getDepthBlurTargets()) {
+            if (target != this) target.setRenderEffect(effect);
+        }
+        mOpenBackdropBlurApplied = true;
+    }
+
+    private void clearOpenBackdropBlur() {
+        if (!mOpenBackdropBlurApplied || !(mActivityContext instanceof Launcher launcher)) return;
+        for (View target : launcher.getDepthBlurTargets()) target.setRenderEffect(null);
+        mOpenBackdropBlurApplied = false;
+    }
+
     private void drawOpenFolderVeil(Canvas canvas, int color, int mode, int intensity) {
         int alpha = OneUiGlassStyle.openFolderVeilAlpha(mode, intensity);
         if (alpha <= 0) return;
         mOpenFolderVeilPaint.setColor(Color.argb(alpha,
                 Color.red(color), Color.green(color), Color.blue(color)));
         int save = canvas.save();
-        if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath);
-        float radius = getResources().getDimension(R.dimen.bg_round_rect_radius);
+        if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath.getPath());
+        float radius = getMacFolderRadius();
         canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius,
                 mOpenFolderVeilPaint);
         canvas.restoreToCount(save);
