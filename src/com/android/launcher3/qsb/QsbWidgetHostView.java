@@ -35,39 +35,6 @@ public class QsbWidgetHostView extends NavigableAppWidgetHostView {
     @ViewDebug.ExportedProperty(category = "launcher")
     private int mPreviousOrientation;
 
-    private static final String PIXEL_SEARCH = "rk.android.app.pixelsearch";
-    private final java.util.WeakHashMap<View, Float> mDockAlphas = new java.util.WeakHashMap<>();
-
-    // Pixel Search draws three decorative ImageViews behind the controls. Keep the provider's
-    // own buttons, focus order, hit regions and PendingIntents.
-    private void updateDockMaterial() {
-        android.view.ViewParent parent = getParent();
-        while (parent instanceof View && !(parent instanceof com.android.launcher3.Hotseat)) {
-            parent = parent.getParent();
-        }
-        if (!(parent instanceof com.android.launcher3.Hotseat dock) || !dock.hasFrostedDock()
-                || getAppWidgetInfo() == null || getAppWidgetInfo().provider == null
-                || !PIXEL_SEARCH.equals(getAppWidgetInfo().provider.getPackageName())) {
-            mDockAlphas.forEach(View::setAlpha);
-            mDockAlphas.clear();
-            return;
-        }
-        try {
-            android.content.res.Resources remote = getContext().getPackageManager()
-                    .getResourcesForApplication(PIXEL_SEARCH);
-            for (String name : new String[]{"image_back", "image_back2", "shortcut_background"}) {
-                int id = remote.getIdentifier(name, "id", PIXEL_SEARCH);
-                View layer = id == 0 ? null : findViewById(id);
-                if (layer instanceof android.widget.ImageView && !layer.isClickable()) {
-                    mDockAlphas.putIfAbsent(layer, layer.getAlpha());
-                    layer.setAlpha(0f);
-                }
-            }
-        } catch (android.content.pm.PackageManager.NameNotFoundException unavailable) {
-            // Provider was removed during a widget update.
-        }
-    }
-
     public QsbWidgetHostView(Context context) {
         super(context);
         setFocusable(true);
@@ -97,7 +64,6 @@ public class QsbWidgetHostView extends NavigableAppWidgetHostView {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         try {
             super.onLayout(changed, left, top, right, bottom);
-            updateDockMaterial();
         } catch (final RuntimeException e) {
             // Update the widget with 0 Layout id, to reset the view to error view.
             post(() -> updateAppWidget(

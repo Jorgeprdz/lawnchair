@@ -27,3 +27,11 @@ Base fbbc101a93. Las imágenes de decoración image_back, image_back2 y shortcut
 ## A · rectángulo en el icono de origen
 
 Base d747d36f11. FolderIcon.setIconVisible usa una bandera interna que dispatchDraw consulta después de super.dispatchDraw. El hijo de material ya había pintado. Al omitir únicamente ese hijo cuando la bandera está apagada, el bloque gris desapareció. Se conserva la llamada original al leave-behind y la visibilidad del contenedor. [Con capa](Noche-evidencia/panel-base.png) · [Sin capa](Noche-evidencia/control-a-abierta.png). PASA la prueba estable. Transiciones pendientes.
+
+## Corrección QSB · 30 dic
+
+Se retiró el diagnóstico incompleto de `OneUiFolder.java`; no quedan receptores, logs ni aisladores temporales. También se revirtió el ocultamiento de `image_back`, `image_back2` y `shortcut_background` en `QsbWidgetHostView`: esas capas se ponían a alpha 0 durante `onLayout`, eliminando el fondo y el contraste de la píldora Pixel Search. El cambio conserva intactos los botones y sus acciones.
+
+`testLawnWithQuickstepOneuiDebugUnitTest` y `assembleLawnWithQuickstepOneuiDebug` pasan (APK: `build/outputs/apk/lawnWithQuickstepOneui/debug/Lawnchair.16.Dev.(e8d3da0).oneui.debug.apk`). La instalación y capturas posteriores son **NO VERIFICADO** porque `adb devices` quedó vacío y el endpoint inalámbrico no respondió. No se pudo confirmar visualmente el blur del dock ni el rectángulo gris en esta sesión.
+
+Pendientes explícitos: prueba con otro fondo y animaciones. El blur de widgets, iconos y dock con carpeta abierta aún no se ha modificado ni verificado.
