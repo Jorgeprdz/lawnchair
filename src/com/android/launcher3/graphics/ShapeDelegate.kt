@@ -278,7 +278,7 @@ interface ShapeDelegate {
         override fun onAnimationStart(animation: Animator) {
             target.apply {
                 oldOutlineProvider = outlineProvider
-                outlineProvider = null
+                if (target !is com.android.launcher3.folder.OneUiFolder) outlineProvider = null
                 translationZ = -target.elevation
             }
         }
@@ -332,7 +332,7 @@ interface ShapeDelegate {
         override fun onAnimationStart(animation: Animator) {
             target.apply {
                 oldOutlineProvider = outlineProvider
-                outlineProvider = null
+                if (target !is com.android.launcher3.folder.OneUiFolder) outlineProvider = null
                 translationZ = -target.elevation
             }
         }

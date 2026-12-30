@@ -395,11 +395,11 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
             with(revealData) {
                 // Clip reveal for folder background.
                 animatorSet.play(
-                    shapeDelegate.createRevealAnimator(
+                    ((folder as? OneUiFolder)?.getPanelShape(shapeDelegate) ?: shapeDelegate).createRevealAnimator(
                         target = folder,
                         startRect = backgroundStartRect,
                         endRect = backgroundEndRect,
-                        endRadius = finalRadius,
+                        endRadius = (folder as? OneUiFolder)?.openPanelRadius ?: finalRadius,
                         isReversed = !isOpening,
                     )
                 )

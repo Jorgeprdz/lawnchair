@@ -35,6 +35,9 @@ class PathWrapper {
         cornerRadius = radius
     }
 
+    /** Current radius supplied by the folder reveal animator. */
+    fun getCornerRadius(): Float = cornerRadius
+
     fun estimateBoundsFromPath() {
         path.computeBounds(bounds, true /* exact */)
     }

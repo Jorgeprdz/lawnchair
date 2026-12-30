@@ -43,8 +43,23 @@ public class OneUiFolder extends Folder {
     private OneUiFrostedBackdropView mFrostyBackdrop;
     private boolean mOpenBackdropBlurApplied;
 
-    private float getMacFolderRadius() {
+    private final android.graphics.RectF mRevealBounds = new android.graphics.RectF();
+    private final android.graphics.Path mPanelPath = new android.graphics.Path();
+
+    float getOpenPanelRadius() {
         return 28f * getResources().getDisplayMetrics().density;
+    }
+
+    com.android.launcher3.graphics.ShapeDelegate getPanelShape(
+            com.android.launcher3.graphics.ShapeDelegate preview) {
+        // The reveal starts in the scaled preview's coordinates. Preserve its radius ratio.
+        if (preview instanceof com.android.launcher3.graphics.ShapeDelegate.RoundedSquare rounded
+                && rounded.getRadiusRatio() > 0f) return preview;
+        return new com.android.launcher3.graphics.ShapeDelegate.RoundedSquare(0.32f);
+    }
+
+    private float getActiveFolderRadius() {
+        return mOneUiClipPath == null ? getOpenPanelRadius() : mOneUiClipPath.getCornerRadius();
     }
 
     public OneUiFolder(Context context, AttributeSet attrs) {
@@ -61,12 +76,16 @@ public class OneUiFolder extends Folder {
             solid.setAlpha(mode == OneUiGlassStyle.SOLID
                     ? LawnchairUtilsKt.getFolderBackgroundAlpha(getContext()) : 0);
         }
-        float radius = getMacFolderRadius();
+        float radius = getActiveFolderRadius();
         int save = canvas.save();
-        android.graphics.Path rounded = new android.graphics.Path();
-        rounded.addRoundRect(0, 0, getWidth(), getHeight(), radius, radius,
-                android.graphics.Path.Direction.CW);
-        canvas.clipPath(rounded);
+        if (mOneUiClipPath != null) {
+            canvas.clipPath(mOneUiClipPath.getPath());
+        } else {
+            mPanelPath.rewind();
+            mPanelPath.addRoundRect(0, 0, getWidth(), getHeight(), radius, radius,
+                    android.graphics.Path.Direction.CW);
+            canvas.clipPath(mPanelPath);
+        }
         super.draw(canvas);
         canvas.restoreToCount(save);
     }
@@ -77,8 +96,13 @@ public class OneUiFolder extends Folder {
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
-                float radius = getMacFolderRadius();
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                float radius = getActiveFolderRadius();
+                if (mOneUiClipPath != null) {
+                    outline.setRoundRect(Math.round(mRevealBounds.left), Math.round(mRevealBounds.top),
+                            Math.round(mRevealBounds.right), Math.round(mRevealBounds.bottom), radius);
+                } else {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
             }
         });
         setClipToOutline(true);
@@ -87,7 +111,7 @@ public class OneUiFolder extends Folder {
         ViewOutlineProvider glassOutline = new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
-                float radius = getMacFolderRadius();
+                float radius = getActiveFolderRadius();
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
             }
         };
@@ -117,6 +141,8 @@ public class OneUiFolder extends Folder {
     @Override
     public void setClipPath(PathWrapper clipPath) {
         mOneUiClipPath = clipPath;
+        if (clipPath != null) clipPath.getPath().computeBounds(mRevealBounds, true);
+        invalidateOutline();
         super.setClipPath(clipPath);
     }
 
@@ -135,7 +161,8 @@ public class OneUiFolder extends Folder {
             int glassTint = OneUiGlassStyle.neutralizeGlassTint(baseColor);
             int glassColor = Color.argb(solidAlpha,
                     Color.red(glassTint), Color.green(glassTint), Color.blue(glassTint));
-            float corners = getResources().getDimension(R.dimen.bg_round_rect_radius);
+            // The reveal clips the whole material. Keep its resting geometry stable across frames.
+            float corners = getOpenPanelRadius();
             int intensity = OneUiGlassPreferences.getFolderIntensity(getContext(), mode);
             int nightMode = getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK;
@@ -248,7 +275,7 @@ public class OneUiFolder extends Folder {
                 Color.red(color), Color.green(color), Color.blue(color)));
         int save = canvas.save();
         if (mOneUiClipPath != null) canvas.clipPath(mOneUiClipPath.getPath());
-        float radius = getMacFolderRadius();
+        float radius = getActiveFolderRadius();
         canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius,
                 mOpenFolderVeilPaint);
         canvas.restoreToCount(save);

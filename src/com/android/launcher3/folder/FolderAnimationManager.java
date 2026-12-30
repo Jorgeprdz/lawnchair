@@ -272,8 +272,14 @@ public class FolderAnimationManager implements FolderAnimationCreator {
 
         ShapeDelegate shapeDelegate = mPreviewBackground.getShape();
         // Create reveal animator for the folder background
-        play(a, shapeDelegate.createRevealAnimator(
-                mFolder, startRect, endRect, finalRadius, !mIsOpening));
+        ShapeDelegate panelShape = shapeDelegate;
+        float panelRadius = finalRadius;
+        if (mFolder instanceof OneUiFolder panel) {
+            panelShape = panel.getPanelShape(shapeDelegate);
+            panelRadius = panel.getOpenPanelRadius();
+        }
+        play(a, panelShape.createRevealAnimator(
+                mFolder, startRect, endRect, panelRadius, !mIsOpening));
 
         int page = mIsOpening ? mContent.getCurrentPage() : mContent.getDestinationPage();
         if (Utilities.isRtl(mContext.getResources())) {
