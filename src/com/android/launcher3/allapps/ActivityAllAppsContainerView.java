@@ -122,6 +122,8 @@ import app.lawnchair.preferences2.PreferenceManager2;
 import app.lawnchair.oneui.OneUiGlassPreferences;
 import app.lawnchair.oneui.OneUiGlassStyle;
 import com.android.launcher3.graphics.SamsungGlassBlur;
+import com.android.launcher3.graphics.OneUiGlassBackground;
+import com.android.launcher3.Launcher;
 import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.util.LawnchairUtilsKt;
 import app.lawnchair.ui.StretchRecyclerViewContainer;
@@ -186,6 +188,30 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     protected FloatingHeaderView mHeader;
     protected final List<AllAppsRow> mAdditionalHeaderRows = new ArrayList<>();
     protected View mBottomSheetBackground;
+    private android.graphics.drawable.Drawable mDrawerGlass;
+    private int mDrawerWallpaperColor;
+    private int mTintGeneration;
+
+    void refreshDrawerTint() {
+        int generation = ++mTintGeneration;
+        mDrawerWallpaperColor = Color.TRANSPARENT;
+        if (!isAttachedToWindow()) return;
+        UI_HELPER_EXECUTOR.execute(() -> {
+            android.app.WallpaperColors colors;
+            try {
+                colors = getContext().getSystemService(android.app.WallpaperManager.class)
+                        .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+            } catch (RuntimeException unavailable) {
+                return;
+            }
+            if (colors == null) return;
+            MAIN_EXECUTOR.execute(() -> {
+                if (generation != mTintGeneration || !isAttachedToWindow()) return;
+                mDrawerWallpaperColor = colors.getPrimaryColor().toArgb();
+                applyOneUiDrawerBlur();
+            });
+        });
+    }
     protected RecyclerViewFastScroller mFastScroller;
     private ConstraintLayout mFastScrollLetterLayout;
 
@@ -407,6 +433,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     @Override
     protected void onDetachedFromWindow() {
+        mTintGeneration++;
+        mDrawerGlass = null;
         SamsungGlassBlur.clear(mBottomSheetBackground);
         super.onDetachedFromWindow();
         mActivityContext.removeOnDeviceProfileChangeListener(this);
@@ -1011,11 +1039,24 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         return false;
     }
 
-    /** Applies the same Samsung compositor blur used by One UI Quick Settings to the app drawer. */
+    public boolean usesDrawerBackdrop() {
+        return android.os.Build.VERSION.SDK_INT >= 31 && mActivityContext instanceof Launcher;
+    }
+
     private void applyOneUiDrawerBlur() {
         if (mBottomSheetBackground == null || !isAttachedToWindow()) return;
-        int intensity = PreferenceCacheExtensionsKt.firstCached(pref2.getAppDrawerBlurIntensity());
+        int intensity = OneUiGlassPreferences.getDrawerBlurIntensity(getContext());
         int color = mCachedBottomSheetBgColor;
+        if (usesDrawerBackdrop()) {
+            // The scrim draws the material once, behind both app lists and the search field.
+            mBottomSheetBackground.setBackground(null);
+            int tint = mDrawerWallpaperColor == Color.TRANSPARENT ? color
+                    : ColorUtils.blendARGB(color, mDrawerWallpaperColor, 0.16f);
+            mDrawerGlass = OneUiGlassBackground.createFrostyBackdropOverlay(
+                    this, ColorUtils.setAlphaComponent(tint, Color.alpha(color)), 0f, intensity);
+            if (mScrimView != null) mScrimView.invalidate();
+            return;
+        }
         if (color == 0) color = Color.argb(96, 255, 255, 255);
         boolean applied = SamsungGlassBlur.apply(mBottomSheetBackground,
                 OneUiGlassStyle.FROSTY, intensity, color,
@@ -1462,10 +1503,6 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        // The drawer blur intensity preference can change while this view remains attached.
-        // Re-apply here; SamsungGlassBlur internally skips reflection when its inputs are
-        // unchanged, so this keeps the slider live without doing per-frame work.
-        applyOneUiDrawerBlur();
         super.dispatchDraw(canvas);
 
         if (mNavBarScrimHeight > 0) {
@@ -1708,6 +1745,18 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                     bottomWithOffset);
             mTmpPath.reset();
             mTmpPath.addRoundRect(mTmpRectF, mBottomSheetCornerRadii, Direction.CW);
+            if (mDrawerGlass != null) {
+                int save = canvas.save();
+                canvas.clipPath(mTmpPath);
+                // Respect the background opacity preference to keep text readable on busy homes.
+                mHeaderPaint.setAlpha(Math.round(bottomSheetBackgroundAlpha * 165f));
+                canvas.drawPath(mTmpPath, mHeaderPaint);
+                mDrawerGlass.setBounds(Math.round(leftWithScale), Math.round(topWithScale),
+                        Math.round(rightWithScale), Math.round(bottomWithOffset));
+                mDrawerGlass.draw(canvas);
+                canvas.restoreToCount(save);
+                return;
+            }
             canvas.drawPath(mTmpPath, mHeaderPaint);
 
             // When the background panel is blurred (or fallback), we don't add header protection.

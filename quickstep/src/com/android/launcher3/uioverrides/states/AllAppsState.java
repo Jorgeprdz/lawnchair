@@ -163,7 +163,7 @@ public class AllAppsState extends LauncherState {
         return new PageAlphaProvider(DECELERATE_2) {
             @Override
             public float getPageAlpha(int pageIndex) {
-                return isWorkspaceVisible(launcher.getDeviceProfile())
+                return (launcher.getAppsView().usesDrawerBackdrop() || isWorkspaceVisible(launcher.getDeviceProfile()))
                         ? superPageAlphaProvider.getPageAlpha(pageIndex)
                         : 0;
             }
@@ -173,7 +173,7 @@ public class AllAppsState extends LauncherState {
     @Override
     public int getVisibleElements(Launcher launcher) {
         int elements = ALL_APPS_CONTENT | FLOATING_SEARCH_BAR;
-        if (isWorkspaceVisible(launcher.getDeviceProfile())) {
+        if (launcher.getAppsView().usesDrawerBackdrop() || isWorkspaceVisible(launcher.getDeviceProfile())) {
             elements |= HOTSEAT_ICONS;
         }
         return elements;
@@ -209,7 +209,13 @@ public class AllAppsState extends LauncherState {
     @Override
     public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
         int backgroundColor;
-        if (!launcher.getDeviceProfile().shouldShowAllAppsOnSheet()) {
+        if (launcher.getAppsView().usesDrawerBackdrop()) {
+            // The sheet draws its own clipped material. Fullscreen uses one tinted scrim.
+            int tint = LawnchairUtilsKt.getAllAppsBackgroundColor(launcher,
+                    ColorTokens.AllAppsScrimColor.resolveColor(launcher));
+            backgroundColor = launcher.getDeviceProfile().shouldShowAllAppsOnSheet()
+                    ? Color.TRANSPARENT : tint;
+        } else if (!launcher.getDeviceProfile().shouldShowAllAppsOnSheet()) {
             // Always use an opaque scrim if there's no sheet.
             backgroundColor = ColorTokens.AllAppsScrimColor.resolveColor(launcher);
         } else if (!Flags.allAppsBlur()) {

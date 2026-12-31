@@ -374,6 +374,9 @@ public class BaseDepthControllerImpl implements BaseDepthController {
     /** @return {@code true} if the workspace should be blurred. */
     @VisibleForTesting
     public boolean blurWorkspaceDepthTargets() {
+        // Drawer progress owns both targets, even on devices without compositor blur.
+        if (mLauncher.getAllAppsController() != null
+                && mLauncher.getAllAppsController().isDrawerBackdropActive()) return true;
         // RenderEffect / createBlurEffect require API 31+.
         if (!Utilities.ATLEAST_S) {
             return false;
@@ -411,6 +414,8 @@ public class BaseDepthControllerImpl implements BaseDepthController {
      * icon blur without going through SurfaceControl apply.
      */
     public void clearWorkspaceRenderEffects() {
+        if (mLauncher.getAllAppsController() != null
+                && mLauncher.getAllAppsController().isDrawerBackdropActive()) return;
         if (!Utilities.ATLEAST_S) {
             return;
         }

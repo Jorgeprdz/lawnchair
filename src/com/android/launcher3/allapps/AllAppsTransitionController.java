@@ -166,6 +166,11 @@ public class AllAppsTransitionController
     private ActivityAllAppsContainerView<Launcher> mAppsView;
 
     private final Launcher mLauncher;
+    private DrawerBackdrop mDrawerBackdrop;
+
+    public boolean isDrawerBackdropActive() {
+        return mDrawerBackdrop != null && mDrawerBackdrop.isActive();
+    }
     private final AnimatedFloat mAllAppScale = new AnimatedFloat(this::onScaleProgressChanged);
     private final int mNavScrimFlag;
 
@@ -240,6 +245,7 @@ public class AllAppsTransitionController
         // Allow apps panel to shift the full screen if coming from another app.
         float shiftRange = fromBackground ? mLauncher.getDeviceProfile().getDeviceProperties().getHeightPx() : mShiftRange;
         getAppsViewProgressTranslationY().setValue(mProgress * shiftRange);
+        if (mDrawerBackdrop != null) mDrawerBackdrop.setProgress(1f - progress);
         mLauncher.onAllAppsTransition(1 - progress);
 
         boolean hasScrim = progress < NAV_BAR_COLOR_FORCE_UPDATE_THRESHOLD
@@ -457,6 +463,9 @@ public class AllAppsTransitionController
     public void setupViews(ScrimView scrimView, ActivityAllAppsContainerView<Launcher> appsView) {
         mScrimView = scrimView;
         mAppsView = appsView;
+        if (appsView.usesDrawerBackdrop() && mDrawerBackdrop == null) {
+            mDrawerBackdrop = new DrawerBackdrop(mLauncher);
+        }
         mAppsView.setScrimView(scrimView);
 
         mAppsViewAlpha = new MultiValueAlpha(mAppsView, APPS_VIEW_INDEX_COUNT, View.GONE);

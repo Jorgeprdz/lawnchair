@@ -141,11 +141,24 @@ public final class WallpaperBackdropView extends View {
         super.onDetachedFromWindow();
     }
 
+    /** Allows the drawer to refresh its material when the shared wallpaper changes. */
+    private Runnable mSourceListener;
+
+    public void setSourceListener(@Nullable Runnable listener) {
+        mSourceListener = listener;
+        if (listener != null) listener.run();
+    }
+
+    public boolean hasWallpaperImage() {
+        return sImage != null;
+    }
+
     private static void publish(int id, Bitmap image) {
         sImageId = id;
         sImage = image;
         for (WallpaperBackdropView mirror : sMirrors.keySet()) {
             mirror.invalidate();
+            if (mirror.mSourceListener != null) mirror.mSourceListener.run();
             if (mirror.mInvalidationTarget != null) mirror.mInvalidationTarget.invalidate();
         }
     }
