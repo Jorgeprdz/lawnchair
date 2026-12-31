@@ -41,3 +41,13 @@ Pendientes explícitos: prueba con otro fondo y animaciones. El blur de widgets,
 Se redujo a 45 px el hueco entre la píldora QSB y la banda de iconos conservando la posición del contenedor de iconos. El tinte del overlay ahora parte de `mGlassColor` dinámico y aplica una corrección cálida proporcional, sin color fijo. No se modificaron Pixel Search, blur ni carpetas.
 
 APK instalado con `adb install -r`, sin borrar datos. Captura final: `~/Desktop/lawnchair-final.png`. La barra recibió interacción y abrió Pixel Search; el foco regresó al launcher tras relanzarlo. **PASA** compilación, instalación y ajuste visual del hueco/tinte. La evidencia de animación de carpetas del anexo sigue pendiente y no se marca como PASA.
+
+## Anexos de geometría y animación · 30 dic
+
+Se añadió lectura del radio interpolado de `PathWrapper` para que `OneUiFolder` use el mismo radio del reveal en recorte, material, velo y outline, en lugar de saltar a un radio fijo al final. También se ajustó la rama inferior de QSB para acercarla a los iconos sin mover la banda de iconos. La compilación fue exitosa y el APK se instaló por USB.
+
+La primera grabación quedó bloqueada. En la prueba manual posterior se revisaron 414 cuadros de cuatro ciclos con las esquinas redondeadas, incluido el estado abierto (ba90658abc). El cierre interrumpido y los 20 ciclos siguen pendientes.
+
+## Posición de la barra
+
+En Dock, debajo de la posición de búsqueda, se verificó el control de desplazamiento con la barra encima de los iconos. En la pantalla de 1080 px de ancho, a 36 dp quedaron 22 px libres entre la píldora y los iconos. El título incluye temporalmente la hora de configuración del build. La evidencia visual se conserva localmente.

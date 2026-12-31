@@ -994,14 +994,20 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
         int iconTop;
         if (qsbAtTop) {
-            // Keep the icon band fixed and move only the search pill toward it.
-            int fixedIconTop = qsbBottom + dp.hotseatBorderSpace;
-            int desiredGap = Math.round(45f);
-            qsbBottom = fixedIconTop - desiredGap;
+            // Keep the icon band fixed; account for Pixel Search's 11 px transparent lower inset
+            // so the visible pill edge, rather than the widget bounds, lands 23 px above icons.
+            iconTop = qsbBottom + dp.hotseatBorderSpace;
+            qsbBottom = iconTop - 12;
             qsbTop = qsbBottom - qsbHeight;
-            iconTop = fixedIconTop;
         } else {
             iconTop = paddingTop;
+            if (usesFloatingDock(dp) && mQsb.getVisibility() == VISIBLE) {
+                // Keep the icon band fixed while bringing a bottom-positioned QSB within 45 px.
+                int iconRowTop = height - paddingBottom - dp.iconSizePx;
+                int desiredGap = Math.round(23f);
+                qsbBottom = iconRowTop - desiredGap;
+                qsbTop = qsbBottom - qsbHeight;
+            }
         }
         int iconBottom = qsbAtTop ? height - paddingBottom : qsbTop - dp.hotseatBorderSpace;
         if (iconBottom < iconTop) {
@@ -1036,6 +1042,17 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
         int right = left + qsbMeasuredWidth;
 
+        // Offset only the widget after laying out the icon row. Pixel Search has transparent
+        // padding and the visible icon artwork starts below the cell's top edge.
+        if (position == OneUiSearchBarPosition.ABOVE_DOCK && qsbAtTop
+                && mQsb.getVisibility() == VISIBLE) {
+            int offsetDp = PreferenceCacheExtensionsKt.firstCached(
+                    preferenceManager2.getDockSearchOffset());
+            int offset = Math.round(offsetDp * getResources().getDisplayMetrics().density);
+            int shift = Math.min(offset, Math.max(0, height - paddingBottom - qsbBottom));
+            qsbTop += shift;
+            qsbBottom += shift;
+        }
         mQsb.layout(left, qsbTop, right, qsbBottom);
         mQsb.setTranslationY(0f);
 

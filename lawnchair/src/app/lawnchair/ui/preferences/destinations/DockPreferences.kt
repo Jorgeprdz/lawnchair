@@ -86,7 +86,7 @@ fun DockPreferences(modifier: Modifier = Modifier) {
     }
 
     PreferenceLayout(
-        label = stringResource(id = R.string.dock_label),
+        label = "${stringResource(R.string.dock_label)} · ${com.android.launcher3.BuildConfig.DOCK_BUILD_TIME}",
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {
@@ -152,6 +152,15 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                         },
                     ),
                     label = stringResource(R.string.search_bar_position),
+                )
+                SliderPreference(
+                    label = stringResource(R.string.dock_search_offset),
+                    adapter = prefs2.dockSearchOffset.getAdapter(),
+                    valueRange = 0..40,
+                    step = 1,
+                    showUnit = "dp",
+                    enabled = prefs2.hotseatQsbPosition.getAdapter().state.value ==
+                        OneUiSearchBarPosition.ABOVE_DOCK,
                 )
             }
             GridSettings(prefs, prefs2)
@@ -349,4 +358,3 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
         }
     }
 }
-

@@ -347,6 +347,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = context.resources.getBoolean(R.bool.config_default_dock_search_bar_force_website),
     )
 
+    val dockSearchOffset = preference(
+        key = intPreferencesKey(name = "dock_search_offset_dp"),
+        defaultValue = 32,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val hotseatQsbPosition = preference(
         key = intPreferencesKey(name = "dock_search_bar_position"),
         defaultValue = app.lawnchair.oneui.OneUiSearchBarPosition.BELOW_DOCK,
