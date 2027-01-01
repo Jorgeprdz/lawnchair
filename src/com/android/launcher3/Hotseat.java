@@ -361,7 +361,7 @@ public class Hotseat extends FrameLayout implements Insettable {
             // matching the native One UI dock instead of falling back to a translucent veil.
             int blurBackendStyle = mGlassStyle == OneUiGlassStyle.LIQUID_GLASS
                     ? OneUiGlassStyle.FROSTY : mGlassStyle;
-            if (SamsungGlassBlur.apply(mGlassSurface, blurBackendStyle, intensity,
+            if (SamsungGlassBlur.applyDock(mGlassSurface, blurBackendStyle, intensity,
                     mGlassColor, mGlassCornerRadius)) {
                 mWallpaperBackdrop.clearGlassBlur();
                 mWallpaperBackdrop.setVisibility(GONE);
@@ -389,7 +389,7 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
         int blurBackendStyle = mGlassStyle == OneUiGlassStyle.LIQUID_GLASS
                 ? OneUiGlassStyle.FROSTY : mGlassStyle;
-        boolean nativeBlur = SamsungGlassBlur.apply(
+        boolean nativeBlur = SamsungGlassBlur.applyDock(
                 mGlassSurface, blurBackendStyle, intensity, mGlassColor, mGlassCornerRadius);
         mGlassSurface.setBackground(nativeBlur
                 ? OneUiGlassBackground.createDockOverlay(

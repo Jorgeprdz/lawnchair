@@ -34,6 +34,75 @@ public final class SamsungGlassBlur {
 
     private SamsungGlassBlur() { }
 
+    /** The dock supplies its own tint in the overlay above the Samsung blur. */
+    public static boolean applyDock(View view, int style, int intensityPercent, int sourceColor,
+            float cornerRadius) {
+        if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || !OneUiGlassStyle.isGlass(style) || intensityPercent <= 0) {
+            clear(view);
+            return false;
+        }
+
+        final int intensity = clamp(intensityPercent, 0, 100);
+        final boolean dark = (view.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        State old = STATES.get(view);
+        if (old != null && old.matches(style, intensity, sourceColor, cornerRadius, dark)) {
+            return old.active;
+        }
+
+        boolean active = false;
+        try {
+            Class<?> blurInfoClass = Class.forName(BLUR_INFO);
+            Class<?> builderClass = Class.forName(BUILDER);
+            Constructor<?> constructor = builderClass.getDeclaredConstructor(int.class);
+            constructor.setAccessible(true);
+            Object builder = constructor.newInstance(BLUR_MODE_WINDOW);
+
+            float density = view.getResources().getDisplayMetrics().density;
+            float strength = intensity / 100f;
+
+            invokeRequired(builderClass, builder,
+                    new String[]{"setRadius", "hidden_setRadius"},
+                    new Class<?>[]{int.class}, radiusPx(style, strength, density, dark));
+
+            invokeRequired(builderClass, builder,
+                    new String[]{"setBackgroundColor", "hidden_setBackgroundColor"},
+                    new Class<?>[]{int.class}, Color.TRANSPARENT);
+
+            invokeRequired(builderClass, builder,
+                    new String[]{"setBackgroundCornerRadius", "hidden_setBackgroundCornerRadius"},
+                    new Class<?>[]{float.class}, Math.max(0f, cornerRadius));
+
+            Object blurInfo = invokeRequired(builderClass, builder,
+                    new String[]{"build", "hidden_build"}, new Class<?>[0]);
+
+            Method apply = findMethod(View.class,
+                    new String[]{"semSetBlurInfo", "hidden_semSetBlurInfo"}, blurInfoClass);
+            if (blurInfo == null || Boolean.FALSE.equals(apply.invoke(view, blurInfo))) {
+                clearInternal(view);
+            } else {
+                active = true;
+            }
+        } catch (Exception | LinkageError error) {
+            clearInternal(view);
+            Log.d(TAG, "Dock blur unavailable", error);
+        }
+
+        // Diagnostic only: Samsung window blur can work with Android cross-window blur off.
+        String crossWindow = "unknown";
+        try {
+            WindowManager wm = view.getContext().getSystemService(WindowManager.class);
+            if (wm != null) crossWindow = Boolean.toString(wm.isCrossWindowBlurEnabled());
+        } catch (RuntimeException | LinkageError ignored) {
+            // No cross-window status available for the log.
+        }
+        Log.i(TAG, "Dock: " + (active ? "accepted" : "fallback")
+                + ", isCrossWindowBlurEnabled=" + crossWindow);
+        STATES.put(view, new State(style, intensity, sourceColor, cornerRadius, dark, active));
+        return active;
+    }
+
     public static boolean apply(View view, int style, int intensityPercent, int sourceColor,
             float cornerRadius) {
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
