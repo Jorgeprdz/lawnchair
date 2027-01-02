@@ -39,17 +39,18 @@ object OneUiGlassPreferences {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    enum class Surface(val transparencyKey: String, val blurKey: String, val defaultTransparency: Int) {
+    enum class Surface(val transparencyKey: String, val blurKey: String, val defaultTransparency: Int, val defaultBlur: Int = 75) {
         DOCK("dock_transparency", "dock_blur", 78),
         FOLDER("large_folder_transparency", "large_folder_blur", 78),
-        DRAWER("drawer_transparency", "drawer_blur", 65);
+        DRAWER("drawer_transparency", "drawer_blur", 65),
+        OPEN_FOLDER("open_folder_transparency", "open_folder_blur", 75, 90);
 
         fun transparency(context: Context) =
             prefs(context).getInt(transparencyKey, defaultTransparency).coerceIn(0, 100)
 
         fun alpha(context: Context) = 255 - (transparency(context) * 255 + 50) / 100
 
-        fun blur(context: Context) = prefs(context).getInt(blurKey, 75).coerceIn(0, 100)
+        fun blur(context: Context) = prefs(context).getInt(blurKey, defaultBlur).coerceIn(0, 100)
 
         fun save(context: Context, key: String, value: Int) {
             require(key == transparencyKey || key == blurKey)

@@ -19,6 +19,7 @@ package app.lawnchair.ui.preferences.destinations
 import androidx.compose.runtime.Composable
 import app.lawnchair.oneui.OneUiGlassPreferences.Surface
 import app.lawnchair.ui.preferences.components.controls.GlassSurfaceControls
+import app.lawnchair.ui.preferences.components.controls.OneUiGlassIntensityPreference
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -128,6 +129,19 @@ fun FolderPreferences(
                 valueRange = 0F..1F,
                 showAsPercentage = true,
             )
+        }
+        PreferenceGroup(heading = "Carpeta abierta") {
+            val panel = Surface.OPEN_FOLDER
+            var blur by remember { mutableIntStateOf(panel.blur(context)) }
+            var darkness by remember { mutableIntStateOf(100 - panel.transparency(context)) }
+            OneUiGlassIntensityPreference("Desenfoque del fondo", blur) {
+                blur = it
+                panel.save(context, panel.blurKey, it)
+            }
+            OneUiGlassIntensityPreference("Oscurecimiento", darkness) {
+                darkness = it
+                panel.save(context, panel.transparencyKey, 100 - it)
+            }
         }
         PreferenceGroup(heading = stringResource(id = R.string.grid)) {
             SliderPreference(
