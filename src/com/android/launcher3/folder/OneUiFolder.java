@@ -26,6 +26,31 @@ public class OneUiFolder extends Folder {
     private WallpaperBackdropView mWallpaper;
     private View mShade;
     private int mAppliedBlur = -1;
+    private RenderEffect mEffect;
+
+    static boolean ownsBackdrop(Launcher launcher) {
+        return getOpen(launcher) instanceof OneUiFolder panel && panel.mShade != null;
+    }
+
+    static void onRevealFinished(Launcher launcher) {
+        if (getOpen(launcher) instanceof OneUiFolder panel) {
+            panel.postOnAnimation(() -> {
+                if (panel.mShade == null || !panel.isAttachedToWindow()) return;
+                panel.applyEffect(launcher);
+                android.util.Log.i("FolderBackdrop", "open-end blur=" + panel.mAppliedBlur
+                        + " workspace=" + (launcher.getWorkspace().isHardwareAccelerated() && panel.mEffect != null)
+                        + " hotseat=" + (launcher.getHotseat().isHardwareAccelerated() && panel.mEffect != null)
+                        + " wallpaper=" + (panel.mWallpaper.isShown() ? "mirror" : "window")
+                        + " panelAlpha=" + panel.getBackground().getAlpha());
+            });
+        }
+    }
+
+    private void applyEffect(Launcher launcher) {
+        launcher.getWorkspace().setRenderEffect(mEffect);
+        launcher.getHotseat().setRenderEffect(mEffect);
+        mWallpaper.setRenderEffect(mEffect);
+    }
 
     float getOpenPanelRadius() {
         return 28f * getResources().getDisplayMetrics().density;
@@ -50,6 +75,13 @@ public class OneUiFolder extends Folder {
         setOutlineProvider(null);
         setClipToOutline(false);
         setElevation(0f);
+        setTranslationZ(0f);
+        setStateListAnimator(null);
+        setOutlineAmbientShadowColor(Color.TRANSPARENT);
+        setOutlineSpotShadowColor(Color.TRANSPARENT);
+        // Keep the drawable used by Folder for bounds but detach the View's own background.
+        setBackground(null);
+        setForeground(null);
     }
 
     @Override
@@ -77,17 +109,18 @@ public class OneUiFolder extends Folder {
         // A non-interactive sibling below the folder preserves outside-tap handling.
         parent.addView(mShade, parent.indexOfChild(this), fullScreen());
         mWallpaper.setSourceListener(this::refreshBackdrop);
+        refreshBackdrop();
     }
 
     private void refreshBackdrop() {
         if (mShade == null || !(mActivityContext instanceof Launcher launcher)) return;
         int strength = OPEN.blur(getContext());
         if (mAppliedBlur != strength) {
-            float radius = strength * 0.36f * getResources().getDisplayMetrics().density;
-            RenderEffect effect = radius == 0 ? null :
+            // The independent open-folder slider starts at 90%, corresponding to 40 dp.
+            float radius = (40f * strength / 90f) * getResources().getDisplayMetrics().density;
+            mEffect = radius == 0 ? null :
                     RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP);
-            for (View target : launcher.getDepthBlurTargets()) target.setRenderEffect(effect);
-            mWallpaper.setRenderEffect(effect);
+            applyEffect(launcher);
             mAppliedBlur = strength;
         }
 
@@ -109,7 +142,9 @@ public class OneUiFolder extends Folder {
         mWallpaper.setRenderEffect(null);
         SamsungGlassBlur.clear(mShade);
         if (mActivityContext instanceof Launcher launcher) {
-            for (View target : launcher.getDepthBlurTargets()) target.setRenderEffect(null);
+            launcher.getWorkspace().setRenderEffect(null);
+            launcher.getHotseat().setRenderEffect(null);
+            android.util.Log.i("FolderBackdrop", "closed: effects cleared");
         }
         ViewGroup parent = (ViewGroup) mShade.getParent();
         if (parent != null) {
@@ -118,6 +153,7 @@ public class OneUiFolder extends Folder {
         }
         mShade = null;
         mWallpaper = null;
+        mEffect = null;
         mAppliedBlur = -1;
     }
 

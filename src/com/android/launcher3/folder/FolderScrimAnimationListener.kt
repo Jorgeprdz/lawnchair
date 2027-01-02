@@ -36,7 +36,9 @@ class FolderScrimAnimationListener(
 ) : AnimatorListenerAdapter() {
     override fun onAnimationEnd(animation: Animator) {
         super.onAnimationEnd(animation)
-        if (!isOpening) {
+        if (isOpening) {
+            OneUiFolder.onRevealFinished(launcher)
+        } else {
             restoreScrimAfterFolderClose()
         }
     }
@@ -49,6 +51,7 @@ class FolderScrimAnimationListener(
     }
 
     private fun restoreScrimAfterFolderClose() {
+        if (OneUiFolder.ownsBackdrop(launcher)) return
         scrimView.alpha = 1f
         scrimView.setScrimColors(
             launcher.stateManager.state.getWorkspaceScrimColor(launcher),

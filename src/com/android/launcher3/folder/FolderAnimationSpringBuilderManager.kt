@@ -85,7 +85,9 @@ class FolderAnimationSpringBuilderManager(
                 scrim.alpha = 1f
                 scrim.setBackgroundColor(Color.TRANSPARENT)
             }
-            if (Utilities.ATLEAST_S && launcher.stateManager.state.getDepth(launcher) == 0f) {
+            if (!OneUiFolder.ownsBackdrop(launcher) && Utilities.ATLEAST_S &&
+                launcher.stateManager.state.getDepth(launcher) == 0f
+            ) {
                 for (target in launcher.depthBlurTargets) {
                     target.setRenderEffect(null)
                 }
