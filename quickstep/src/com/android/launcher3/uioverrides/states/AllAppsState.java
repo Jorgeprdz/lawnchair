@@ -137,6 +137,7 @@ public class AllAppsState extends LauncherState {
     @Override
     protected <DEVICE_PROFILE_CONTEXT extends Context & ActivityContext>
             float getDepthUnchecked(DEVICE_PROFILE_CONTEXT context) {
+        if (context instanceof Launcher launcher && launcher.getAppsView().usesDrawerBackdrop()) return 0f;
         if (context.getDeviceProfile().shouldShowAllAppsOnSheet()) {
             return context.getDeviceProfile().getBottomSheetProfile().getBottomSheetDepth();
         } else {
@@ -210,11 +211,7 @@ public class AllAppsState extends LauncherState {
     public ScrimColors getWorkspaceScrimColor(Launcher launcher) {
         int backgroundColor;
         if (launcher.getAppsView().usesDrawerBackdrop()) {
-            // The sheet draws its own clipped material. Fullscreen uses one tinted scrim.
-            int tint = LawnchairUtilsKt.getAllAppsBackgroundColor(launcher,
-                    ColorTokens.AllAppsScrimColor.resolveColor(launcher));
-            backgroundColor = launcher.getDeviceProfile().shouldShowAllAppsOnSheet()
-                    ? Color.TRANSPARENT : tint;
+            backgroundColor = Color.TRANSPARENT;
         } else if (!launcher.getDeviceProfile().shouldShowAllAppsOnSheet()) {
             // Always use an opaque scrim if there's no sheet.
             backgroundColor = ColorTokens.AllAppsScrimColor.resolveColor(launcher);

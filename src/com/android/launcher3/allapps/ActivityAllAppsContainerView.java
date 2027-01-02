@@ -188,7 +188,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     protected FloatingHeaderView mHeader;
     protected final List<AllAppsRow> mAdditionalHeaderRows = new ArrayList<>();
     protected View mBottomSheetBackground;
-    private android.graphics.drawable.Drawable mDrawerGlass;
+    private View mSamsungPanel;
     private int mDrawerWallpaperColor;
     private int mTintGeneration;
 
@@ -342,6 +342,9 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mAdditionalHeaderRows.clear();
         mAdditionalHeaderRows.addAll(getAdditionalHeaderRows());
         mBottomSheetBackground = findViewById(R.id.bottom_sheet_background);
+        if (usesDrawerBackdrop()) {
+            OneUiGlassPreferences.Surface.DRAWER.observe(this, this::applyOneUiDrawerBlur);
+        }
         mBottomSheetHandleArea = findViewById(R.id.bottom_sheet_handle_area);
         mBottomSheetHandle = findViewById(R.id.bottom_sheet_handle);
         mSearchRecyclerView = findViewById(R.id.search_results_list_view);
@@ -434,7 +437,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     @Override
     protected void onDetachedFromWindow() {
         mTintGeneration++;
-        mDrawerGlass = null;
+        SamsungGlassBlur.clear(this);
         SamsungGlassBlur.clear(mBottomSheetBackground);
         super.onDetachedFromWindow();
         mActivityContext.removeOnDeviceProfileChangeListener(this);
@@ -1048,13 +1051,19 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         int intensity = OneUiGlassPreferences.getDrawerBlurIntensity(getContext());
         int color = mCachedBottomSheetBgColor;
         if (usesDrawerBackdrop()) {
-            // The scrim draws the material once, behind both app lists and the search field.
-            mBottomSheetBackground.setBackground(null);
+            boolean sheet = mActivityContext.getDeviceProfile().shouldShowAllAppsOnSheet();
+            View panel = sheet ? mBottomSheetBackground : this;
+            if (mSamsungPanel != panel) {
+                if (mSamsungPanel != null) {
+                    SamsungGlassBlur.clear(mSamsungPanel);
+                    mSamsungPanel.setBackground(null);
+                }
+                mSamsungPanel = panel;
+            }
             int tint = mDrawerWallpaperColor == Color.TRANSPARENT ? color
                     : ColorUtils.blendARGB(color, mDrawerWallpaperColor, 0.16f);
-            mDrawerGlass = OneUiGlassBackground.createFrostyBackdropOverlay(
-                    this, ColorUtils.setAlphaComponent(tint, Color.alpha(color)), 0f, intensity);
-            if (mScrimView != null) mScrimView.invalidate();
+            SamsungGlassBlur.applySurface(panel, OneUiGlassPreferences.Surface.DRAWER,
+                    tint, sheet && mBottomSheetCornerRadii != null ? mBottomSheetCornerRadii[0] : 0f);
             return;
         }
         if (color == 0) color = Color.argb(96, 255, 255, 255);
@@ -1307,6 +1316,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     protected void updateBackgroundVisibility(DeviceProfile deviceProfile) {
         mBottomSheetBackground.setVisibility(
                 deviceProfile.shouldShowAllAppsOnSheet() ? View.VISIBLE : View.GONE);
+        if (usesDrawerBackdrop()) applyOneUiDrawerBlur();
         // Note: The opaque sheet background and header protection are added in drawOnScrim.
         // For the taskbar entrypoint, the scrim is drawn by its abstract slide in view container,
         // so its header protection is derived from this scrim instead.
@@ -1716,6 +1726,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     @Override
     public void drawOnScrimWithScaleAndBottomOffset(
             Canvas canvas, float scale, @Px int bottomOffsetPx) {
+        if (usesDrawerBackdrop()) return;
         final View panel = mBottomSheetBackground;
         final boolean hasBottomSheet = panel.getVisibility() == VISIBLE;
         final float translationY = ((View) panel.getParent()).getTranslationY();
@@ -1745,18 +1756,6 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                     bottomWithOffset);
             mTmpPath.reset();
             mTmpPath.addRoundRect(mTmpRectF, mBottomSheetCornerRadii, Direction.CW);
-            if (mDrawerGlass != null) {
-                int save = canvas.save();
-                canvas.clipPath(mTmpPath);
-                // Respect the background opacity preference to keep text readable on busy homes.
-                mHeaderPaint.setAlpha(Math.round(bottomSheetBackgroundAlpha * 165f));
-                canvas.drawPath(mTmpPath, mHeaderPaint);
-                mDrawerGlass.setBounds(Math.round(leftWithScale), Math.round(topWithScale),
-                        Math.round(rightWithScale), Math.round(bottomWithOffset));
-                mDrawerGlass.draw(canvas);
-                canvas.restoreToCount(save);
-                return;
-            }
             canvas.drawPath(mTmpPath, mHeaderPaint);
 
             // When the background panel is blurred (or fallback), we don't add header protection.

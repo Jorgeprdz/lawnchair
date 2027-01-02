@@ -28,6 +28,7 @@ public class OneUiFolderIcon extends FolderIcon {
 
     private View mGlassSurface;
     private boolean mNativeGlassActive;
+    private boolean mSamsungPreview;
     private int mLastMode = Integer.MIN_VALUE;
     private int mLastIntensity = Integer.MIN_VALUE;
     private int mLastColor = Integer.MIN_VALUE;
@@ -61,6 +62,7 @@ public class OneUiFolderIcon extends FolderIcon {
     protected void onFinishInflate() {
         super.onFinishInflate();
         ensureGlassSurface();
+        OneUiGlassPreferences.Surface.FOLDER.observe(this, this::invalidate);
     }
 
     private void ensureGlassSurface() {
@@ -95,6 +97,7 @@ public class OneUiFolderIcon extends FolderIcon {
         ensureGlassSurface();
         int mode = OneUiGlassPreferences.getFolderMode(getContext());
         if (!OneUiGlassStyle.isGlass(mode)) {
+            mSamsungPreview = false;
             mNativeGlassActive = false;
             SamsungGlassBlur.clear(mGlassSurface);
             mGlassSurface.setBackground(null);
@@ -128,6 +131,27 @@ public class OneUiFolderIcon extends FolderIcon {
         }
 
         int color = preview.getBgColor();
+        if (isLargeFolder() && mInfo != null && mInfo.container ==
+                com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+            if (!mSamsungPreview) {
+                ((OneUiFrostedBackdropView) mGlassSurface).clearGlass();
+                mGlassSurface.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+                mGlassSurface.setClipToOutline(true);
+                mSamsungPreview = true;
+            }
+            mNativeGlassActive = true;
+            SamsungGlassBlur.applySurface(mGlassSurface, OneUiGlassPreferences.Surface.FOLDER,
+                    color, corner);
+            mGlassSurface.setVisibility(VISIBLE);
+            return;
+        }
+        if (mSamsungPreview) {
+            SamsungGlassBlur.clear(mGlassSurface);
+            mGlassSurface.setBackground(null);
+            mGlassSurface.setClipToOutline(false);
+            mSamsungPreview = false;
+            mLastIntensity = Integer.MIN_VALUE;
+        }
         int intensity = (mode == OneUiGlassStyle.FROSTY
                 || mode == OneUiGlassStyle.LIQUID_GLASS)
                 ? OneUiGlassPreferences.getDrawerBlurIntensity(getContext())

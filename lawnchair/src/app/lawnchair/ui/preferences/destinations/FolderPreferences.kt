@@ -17,6 +17,8 @@
 package app.lawnchair.ui.preferences.destinations
 
 import androidx.compose.runtime.Composable
+import app.lawnchair.oneui.OneUiGlassPreferences.Surface
+import app.lawnchair.ui.preferences.components.controls.GlassSurfaceControls
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +37,6 @@ import app.lawnchair.ui.preferences.components.NavigationActionPreference
 import app.lawnchair.ui.preferences.components.colorpreference.ColorPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
-import app.lawnchair.ui.preferences.components.controls.OneUiGlassIntensityPreference
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
@@ -58,12 +59,6 @@ fun FolderPreferences(
         val prefs2 = preferenceManager2()
         var folderMode by remember {
             mutableIntStateOf(OneUiGlassPreferences.getFolderModeSelection(context))
-        }
-        var folderBlurIntensity by remember {
-            mutableIntStateOf(OneUiGlassPreferences.getFolderBlurIntensity(context))
-        }
-        var folderFrostyIntensity by remember {
-            mutableIntStateOf(OneUiGlassPreferences.getFolderFrostyIntensity(context))
         }
         var largeFolderShape by remember {
             mutableIntStateOf(OneUiGlassPreferences.getLargeFolderShape(context))
@@ -116,21 +111,7 @@ fun FolderPreferences(
             )
             val effectiveFolderMode = OneUiGlassPreferences.getFolderMode(context)
             ExpandAndShrink(visible = OneUiGlassStyle.isGlass(effectiveFolderMode)) {
-                val selectedIntensity = when (effectiveFolderMode) {
-                    OneUiGlassStyle.FROSTY -> folderFrostyIntensity
-                    else -> folderBlurIntensity
-                }
-                OneUiGlassIntensityPreference(
-                    label = stringResource(R.string.glass_effect_intensity),
-                    value = selectedIntensity,
-                    onValueChange = { value ->
-                        OneUiGlassPreferences.setFolderIntensity(context, effectiveFolderMode, value)
-                        when (effectiveFolderMode) {
-                            OneUiGlassStyle.FROSTY -> folderFrostyIntensity = value
-                            else -> folderBlurIntensity = value
-                        }
-                    },
-                )
+                GlassSurfaceControls(Surface.FOLDER)
             }
             ColorPreference(preference = prefs2.folderColor)
             SliderPreference(

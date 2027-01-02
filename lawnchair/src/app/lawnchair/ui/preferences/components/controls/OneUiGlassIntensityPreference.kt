@@ -16,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import app.lawnchair.oneui.OneUiGlassPreferences.Surface
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,4 +70,21 @@ fun OneUiGlassIntensityPreference(
             )
         },
     )
+}
+
+@Composable
+fun GlassSurfaceControls(surface: Surface) {
+    val context = LocalContext.current
+    var transparency by remember(surface) { mutableIntStateOf(surface.transparency(context)) }
+    var blur by remember(surface) { mutableIntStateOf(surface.blur(context)) }
+    androidx.compose.foundation.layout.Column {
+        OneUiGlassIntensityPreference("Transparencia", transparency) {
+            transparency = it
+            surface.save(context, surface.transparencyKey, it)
+        }
+        OneUiGlassIntensityPreference("Desenfoque", blur) {
+            blur = it
+            surface.save(context, surface.blurKey, it)
+        }
+    }
 }

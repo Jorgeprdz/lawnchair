@@ -39,6 +39,41 @@ object OneUiGlassPreferences {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    enum class Surface(val transparencyKey: String, val blurKey: String, val defaultTransparency: Int) {
+        DOCK("dock_transparency", "dock_blur", 78),
+        FOLDER("large_folder_transparency", "large_folder_blur", 78),
+        DRAWER("drawer_transparency", "drawer_blur", 65);
+
+        fun transparency(context: Context) =
+            prefs(context).getInt(transparencyKey, defaultTransparency).coerceIn(0, 100)
+
+        fun alpha(context: Context) = 255 - (transparency(context) * 255 + 50) / 100
+
+        fun blur(context: Context) = prefs(context).getInt(blurKey, 75).coerceIn(0, 100)
+
+        fun save(context: Context, key: String, value: Int) {
+            require(key == transparencyKey || key == blurKey)
+            prefs(context).edit().putInt(key, value.coerceIn(0, 100)).apply()
+        }
+
+        // SharedPreferences holds listeners weakly. The view owns this binding while attached.
+        fun observe(view: android.view.View, refresh: Runnable) {
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == transparencyKey || key == blurKey) refresh.run()
+            }
+            view.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) {
+                    prefs(v.context).registerOnSharedPreferenceChangeListener(listener)
+                    refresh.run()
+                }
+
+                override fun onViewDetachedFromWindow(v: android.view.View) {
+                    prefs(v.context).unregisterOnSharedPreferenceChangeListener(listener)
+                }
+            })
+        }
+    }
+
     private fun refreshFolderSurfaces() {
         Handler(Looper.getMainLooper()).post {
             LawnchairLauncher.instance?.refreshFolderGlassPreferences()

@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import app.lawnchair.oneui.OneUiGlassPreferences.Surface
+import app.lawnchair.ui.preferences.components.controls.GlassSurfaceControls
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,7 +62,6 @@ import app.lawnchair.ui.preferences.components.colorpreference.ColorPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
 import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.MainSwitchPreference
-import app.lawnchair.ui.preferences.components.controls.OneUiGlassIntensityPreference
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.controls.WarningPreference
@@ -78,12 +79,6 @@ fun DockPreferences(modifier: Modifier = Modifier) {
     val prefs = preferenceManager()
     val prefs2 = preferenceManager2()
     val context = LocalContext.current
-    var dockBlurIntensity by remember {
-        mutableIntStateOf(OneUiGlassPreferences.getDockBlurIntensity(context))
-    }
-    var dockFrostyIntensity by remember {
-        mutableIntStateOf(OneUiGlassPreferences.getDockFrostyIntensity(context))
-    }
 
     PreferenceLayout(
         label = "${stringResource(R.string.dock_label)} · ${com.android.launcher3.BuildConfig.DOCK_BUILD_TIME}",
@@ -96,10 +91,6 @@ fun DockPreferences(modifier: Modifier = Modifier) {
             it in OneUiGlassStyle.OFF..OneUiGlassStyle.FROSTY
         } ?: OneUiGlassStyle.OFF
         val selectedMode = OneUiGlassPreferences.resolveDockStyle(context, nativeMode)
-        val selectedIntensity = when (selectedMode) {
-            OneUiGlassStyle.FROSTY -> dockFrostyIntensity
-            else -> dockBlurIntensity
-        }
 
         MainSwitchPreference(adapter = prefs2.isHotseatEnabled.getAdapter(), label = stringResource(id = R.string.show_hotseat_title)) {
             DockPreferencesPreview()
@@ -118,17 +109,7 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                     label = stringResource(id = R.string.hotseat_background),
                 )
                 ExpandAndShrink(visible = OneUiGlassStyle.isGlass(selectedMode)) {
-                    OneUiGlassIntensityPreference(
-                        label = stringResource(R.string.glass_effect_intensity),
-                        value = selectedIntensity,
-                        onValueChange = { value ->
-                            OneUiGlassPreferences.setDockIntensity(context, selectedMode, value)
-                            when (selectedMode) {
-                                OneUiGlassStyle.FROSTY -> dockFrostyIntensity = value
-                                else -> dockBlurIntensity = value
-                            }
-                        },
-                    )
+                    GlassSurfaceControls(Surface.DOCK)
                 }
                 ExpandAndShrink(
                     visible = selectedMode != 0,

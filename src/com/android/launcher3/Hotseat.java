@@ -172,6 +172,7 @@ public class Hotseat extends FrameLayout implements Insettable {
         addView(mWallpaperBackdrop, new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         addView(mGlassSurface, new LayoutParams(1, 1));
+        OneUiGlassPreferences.Surface.DOCK.observe(this, this::updateGlassSurface);
 
         preferenceManager2 = PreferenceManager2.getInstance(context);
         preferenceManager = PreferenceManager.getInstance(context);
@@ -325,7 +326,7 @@ public class Hotseat extends FrameLayout implements Insettable {
             mGlassCornerRadius = cornerRadius;
             mGlassColor = finalColor;
             mGlassStyle = mode;
-            mWallpaperBackdrop.setVisibility(usesGpuWallpaperBlur(mode) ? VISIBLE : GONE);
+            mWallpaperBackdrop.setVisibility(GONE);
             updateGlassSurface();
             requestLayout();
             return;
@@ -352,52 +353,12 @@ public class Hotseat extends FrameLayout implements Insettable {
             disableGlassSurface();
             return;
         }
-        ensureGlassSurfaceRenderer(mGlassStyle);
+        ensureGlassSurfaceRenderer(OneUiGlassStyle.OFF);
         applyGlassClip(mGlassSurface);
-        int intensity = OneUiGlassPreferences.getDockIntensity(getContext(), mGlassStyle);
-        if (usesGpuWallpaperBlur(mGlassStyle)) {
-            // Prefer Samsung's compositor blur for Blur/Frosty. It samples the live wallpaper
-            // surface directly (the WallpaperManager drawable is null for Samsung live walls),
-            // matching the native One UI dock instead of falling back to a translucent veil.
-            int blurBackendStyle = mGlassStyle == OneUiGlassStyle.LIQUID_GLASS
-                    ? OneUiGlassStyle.FROSTY : mGlassStyle;
-            if (SamsungGlassBlur.applyDock(mGlassSurface, blurBackendStyle, intensity,
-                    mGlassColor, mGlassCornerRadius)) {
-                mWallpaperBackdrop.clearGlassBlur();
-                mWallpaperBackdrop.setVisibility(GONE);
-                mGlassSurface.setBackground(createGlassOverlay(intensity));
-                mGlassSurface.setVisibility(VISIBLE);
-                mGlassIntensity = intensity;
-                mGlassNightMode = getResources().getConfiguration().uiMode
-                        & Configuration.UI_MODE_NIGHT_MASK;
-                return;
-            }
-            SamsungGlassBlur.clear(mGlassSurface);
-            mWallpaperBackdrop.setVisibility(VISIBLE);
-            configureWallpaperBackdrop(intensity);
-            if (usesLiquidGlassRenderer(mGlassStyle)) {
-                configureLiquidGlass((LiquidGlassView) mGlassSurface, intensity);
-                mGlassSurface.setBackground(null);
-            } else {
-                mGlassSurface.setBackground(createGlassOverlay(intensity));
-            }
-            mGlassSurface.setVisibility(VISIBLE);
-            mGlassIntensity = intensity;
-            mGlassNightMode = getResources().getConfiguration().uiMode
-                    & Configuration.UI_MODE_NIGHT_MASK;
-            return;
-        }
-        int blurBackendStyle = mGlassStyle == OneUiGlassStyle.LIQUID_GLASS
-                ? OneUiGlassStyle.FROSTY : mGlassStyle;
-        boolean nativeBlur = SamsungGlassBlur.applyDock(
-                mGlassSurface, blurBackendStyle, intensity, mGlassColor, mGlassCornerRadius);
-        mGlassSurface.setBackground(nativeBlur
-                ? OneUiGlassBackground.createDockOverlay(
-                        mGlassSurface, mGlassStyle, mGlassColor, mGlassCornerRadius)
-                : OneUiGlassBackground.createDock(
-                        mGlassSurface, mGlassStyle, mGlassColor, mGlassCornerRadius));
+        SamsungGlassBlur.applySurface(mGlassSurface, OneUiGlassPreferences.Surface.DOCK,
+                mGlassColor, mGlassCornerRadius);
         mGlassSurface.setVisibility(VISIBLE);
-        mGlassIntensity = intensity;
+        mGlassIntensity = OneUiGlassPreferences.Surface.DOCK.blur(getContext());
         mGlassNightMode = getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
     }
@@ -406,7 +367,7 @@ public class Hotseat extends FrameLayout implements Insettable {
         if (!OneUiGlassStyle.isGlass(mGlassStyle) || mGlassSurface.getVisibility() != VISIBLE) {
             return;
         }
-        int intensity = OneUiGlassPreferences.getDockIntensity(getContext(), mGlassStyle);
+        int intensity = OneUiGlassPreferences.Surface.DOCK.blur(getContext());
         int nightMode = getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
         if (intensity != mGlassIntensity || nightMode != mGlassNightMode) updateGlassSurface();

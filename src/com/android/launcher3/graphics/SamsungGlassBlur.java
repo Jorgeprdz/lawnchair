@@ -15,6 +15,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
+import app.lawnchair.oneui.OneUiGlassPreferences.Surface;
 import app.lawnchair.oneui.OneUiGlassStyle;
 
 /**
@@ -34,23 +35,40 @@ public final class SamsungGlassBlur {
 
     private SamsungGlassBlur() { }
 
-    /** The dock supplies its own tint in the overlay above the Samsung blur. */
-    public static boolean applyDock(View view, int style, int intensityPercent, int sourceColor,
-            float cornerRadius) {
-        if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-                || !OneUiGlassStyle.isGlass(style) || intensityPercent <= 0) {
-            clear(view);
-            return false;
-        }
+    private static final WeakHashMap<View, SurfaceState> SURFACES = new WeakHashMap<>();
 
-        final int intensity = clamp(intensityPercent, 0, 100);
-        final boolean dark = (view.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        State old = STATES.get(view);
-        if (old != null && old.matches(style, intensity, sourceColor, cornerRadius, dark)) {
-            return old.active;
-        }
+    private record SurfaceState(Surface surface, int radius, int tint, float corner, boolean accepted) {}
 
+    public static void applySurface(View view, Surface surface, int color, float cornerRadius) {
+        int radius = surface.blur(view.getContext()) * 3;
+        int alpha = surface.alpha(view.getContext());
+        int tint = (color & 0x00ffffff) | (alpha << 24);
+        SurfaceState old = SURFACES.get(view);
+        boolean sameBlur = old != null && old.surface == surface && old.radius == radius
+                && Math.abs(old.corner - cornerRadius) < 0.5f;
+        if (sameBlur && old.tint == tint) return;
+
+        if (view.getBackground() instanceof android.graphics.drawable.GradientDrawable background
+                && old != null) {
+            background.setColor(tint);
+            background.setCornerRadius(cornerRadius);
+        } else {
+            android.graphics.drawable.GradientDrawable background =
+                    new android.graphics.drawable.GradientDrawable();
+            background.setColor(tint);
+            background.setCornerRadius(cornerRadius);
+            view.setBackground(background);
+        }
+        if (!view.isAttachedToWindow()) return;
+        boolean accepted = sameBlur ? old.accepted : setWindowBlur(view, radius, cornerRadius);
+        SURFACES.put(view, new SurfaceState(surface, radius, tint, cornerRadius, accepted));
+        Log.i(TAG, "surface=" + surface + " radius=" + radius + " alpha=" + alpha
+                + " accepted=" + accepted);
+    }
+
+    private static boolean setWindowBlur(View view, int radius, float cornerRadius) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+        if (radius == 0) return clearInternal(view);
         boolean active = false;
         try {
             Class<?> blurInfoClass = Class.forName(BLUR_INFO);
@@ -59,12 +77,9 @@ public final class SamsungGlassBlur {
             constructor.setAccessible(true);
             Object builder = constructor.newInstance(BLUR_MODE_WINDOW);
 
-            float density = view.getResources().getDisplayMetrics().density;
-            float strength = intensity / 100f;
-
             invokeRequired(builderClass, builder,
                     new String[]{"setRadius", "hidden_setRadius"},
-                    new Class<?>[]{int.class}, radiusPx(style, strength, density, dark));
+                    new Class<?>[]{int.class}, radius);
 
             invokeRequired(builderClass, builder,
                     new String[]{"setBackgroundColor", "hidden_setBackgroundColor"},
@@ -86,20 +101,8 @@ public final class SamsungGlassBlur {
             }
         } catch (Exception | LinkageError error) {
             clearInternal(view);
-            Log.d(TAG, "Dock blur unavailable", error);
+            Log.d(TAG, "Samsung blur unavailable", error);
         }
-
-        // Diagnostic only: Samsung window blur can work with Android cross-window blur off.
-        String crossWindow = "unknown";
-        try {
-            WindowManager wm = view.getContext().getSystemService(WindowManager.class);
-            if (wm != null) crossWindow = Boolean.toString(wm.isCrossWindowBlurEnabled());
-        } catch (RuntimeException | LinkageError ignored) {
-            // No cross-window status available for the log.
-        }
-        Log.i(TAG, "Dock: " + (active ? "accepted" : "fallback")
-                + ", isCrossWindowBlurEnabled=" + crossWindow);
-        STATES.put(view, new State(style, intensity, sourceColor, cornerRadius, dark, active));
         return active;
     }
 
@@ -180,18 +183,20 @@ public final class SamsungGlassBlur {
 
     public static void clear(View view) {
         if (view == null) return;
+        SurfaceState surface = SURFACES.remove(view);
+        if (surface != null && surface.accepted && surface.radius > 0) clearInternal(view);
         State state = STATES.remove(view);
         if (state != null && state.active) clearInternal(view);
     }
 
-    private static void clearInternal(View view) {
+    private static boolean clearInternal(View view) {
         try {
             Class<?> blurInfoClass = Class.forName(BLUR_INFO);
             Method apply = findMethod(View.class,
                     new String[]{"hidden_semSetBlurInfo", "semSetBlurInfo"}, blurInfoClass);
-            apply.invoke(view, new Object[]{null});
+            return !Boolean.FALSE.equals(apply.invoke(view, new Object[]{null}));
         } catch (Throwable ignored) {
-            // Non-Samsung devices and unsupported One UI builds intentionally land here.
+            return false;
         }
     }
 

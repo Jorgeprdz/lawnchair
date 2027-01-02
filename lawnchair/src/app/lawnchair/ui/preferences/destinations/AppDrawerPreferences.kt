@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import app.lawnchair.oneui.OneUiGlassPreferences.Surface
+import app.lawnchair.ui.preferences.components.controls.GlassSurfaceControls
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -97,20 +99,7 @@ fun AppDrawerPreferences(
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {
             ColorPreference(preference = prefs2.appDrawerBackgroundColor)
-            SliderPreference(
-                label = stringResource(id = R.string.app_drawer_blur_intensity),
-                adapter = prefs2.appDrawerBlurIntensity.getAdapter(),
-                step = 5,
-                valueRange = 0..100,
-                showUnit = "%",
-            )
-            SliderPreference(
-                label = stringResource(id = R.string.background_opacity),
-                adapter = prefs.drawerOpacity.getAdapter(),
-                step = 0.1f,
-                valueRange = 0F..1F,
-                showAsPercentage = true,
-            )
+            GlassSurfaceControls(Surface.DRAWER)
             ColorPreference(preference = prefs2.workProfileTabBackgroundColor)
             SwitchPreference(
                 label = stringResource(id = R.string.work_profile_tab_container_background_label),

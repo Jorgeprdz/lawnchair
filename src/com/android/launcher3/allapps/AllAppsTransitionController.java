@@ -463,9 +463,6 @@ public class AllAppsTransitionController
     public void setupViews(ScrimView scrimView, ActivityAllAppsContainerView<Launcher> appsView) {
         mScrimView = scrimView;
         mAppsView = appsView;
-        if (appsView.usesDrawerBackdrop() && mDrawerBackdrop == null) {
-            mDrawerBackdrop = new DrawerBackdrop(mLauncher);
-        }
         mAppsView.setScrimView(scrimView);
 
         mAppsViewAlpha = new MultiValueAlpha(mAppsView, APPS_VIEW_INDEX_COUNT, View.GONE);
