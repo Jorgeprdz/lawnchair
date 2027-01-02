@@ -38,6 +38,7 @@ import android.graphics.drawable.InsetDrawable;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.widget.LinearLayout;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -526,6 +527,9 @@ public class Hotseat extends FrameLayout implements Insettable {
         int margin = usesFloatingDock(mActivity.getDeviceProfile()) ? dockMargin(width) : 0;
         int left = Math.max(margin, mGlassInsetLeft);
         int top = Math.max(0, mGlassInsetTop);
+        if (mQsb.getParent() != this) {
+            top = Math.max(top, mIconsContainer.getTop() - dockPadding());
+        }
         int right = Math.max(left, width - Math.max(margin, mGlassInsetRight));
         int bottom = Math.max(top, height - Math.max(0, mGlassInsetBottom));
         mGlassSurface.layout(left, top, right, bottom);
@@ -795,8 +799,30 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
     }
 
+    /** The first page owns the bar in this mode, including its touch and scroll bounds. */
+    View withSearchBelowWidget(View widget) {
+        DeviceProfile dp = mActivity.getDeviceProfile();
+        if (dp.isVerticalBarLayout() || dp.isQsbInline
+                || PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatQsbPosition())
+                        != OneUiSearchBarPosition.BELOW_AT_A_GLANCE
+                || PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
+                        == DisabledHotseat.INSTANCE
+                || !PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled())) {
+            return widget;
+        }
+
+        // Keep the pair in the existing pinned row. Never occupy a cell belonging to an app.
+        LinearLayout header = new LinearLayout(getContext());
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.addView(widget, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+        removeView(mQsb);
+        int height = dp.getHotseatProfile().getQsbHeight();
+        header.addView(mQsb, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, height));
+        return header;
+    }
+
     private boolean isTouchOnQsb(MotionEvent ev) {
-        if (mQsb == null || mQsb.getVisibility() != VISIBLE) {
+        if (mQsb == null || mQsb.getParent() != this || mQsb.getVisibility() != VISIBLE) {
             return false;
         }
         float x = ev.getX();
@@ -907,6 +933,7 @@ public class Hotseat extends FrameLayout implements Insettable {
             int margin = dockMargin(widthSize);
             width = Math.min(width, widthSize - 2 * (margin + dockPadding()));
         }
+        if (mQsb.getParent() != this) return;
         mQsb.measure(makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY),
                 makeMeasureSpec(dp.getHotseatProfile().getQsbHeight(), MeasureSpec.EXACTLY));
     }
@@ -924,22 +951,15 @@ public class Hotseat extends FrameLayout implements Insettable {
         int qsbHeight = dp.getHotseatProfile().getQsbHeight();
         int position = PreferenceCacheExtensionsKt.firstCached(
                 preferenceManager2.getHotseatQsbPosition());
-        boolean qsbAtTop = !dp.isQsbInline
-                && (position == OneUiSearchBarPosition.ABOVE_DOCK
-                || position == OneUiSearchBarPosition.BELOW_AT_A_GLANCE);
+        boolean inDock = mQsb.getParent() == this;
+        boolean qsbAtTop = inDock && !dp.isQsbInline
+                && position == OneUiSearchBarPosition.ABOVE_DOCK;
         int qsbTop;
         int qsbBottom;
         if (dp.isQsbInline) {
             qsbTop = height - dp.getQsbOffsetY() - qsbHeight;
             qsbBottom = qsbTop + qsbHeight;
         } else if (qsbAtTop) {
-            qsbTop = paddingTop;
-            qsbBottom = qsbTop + qsbHeight;
-        } else if (position == OneUiSearchBarPosition.BELOW_AT_A_GLANCE) {
-            // At-a-Glance lives in the workspace, while this QSB is hosted by
-            // the dock.  The closest valid dock placement is the top edge of
-            // the dock; using screen coordinates here produces inverted bounds
-            // and hides the dock icons.
             qsbTop = paddingTop;
             qsbBottom = qsbTop + qsbHeight;
         } else {
@@ -953,27 +973,27 @@ public class Hotseat extends FrameLayout implements Insettable {
             qsbTop += shift;
             qsbBottom += shift;
         }
-        int iconTop;
+        int iconTop = paddingTop;
+        int iconBottom = Math.max(iconTop, height - paddingBottom);
         if (qsbAtTop) {
-            // Keep the icon band fixed; account for Pixel Search's 11 px transparent lower inset
-            // so the visible pill edge, rather than the widget bounds, lands 23 px above icons.
             iconTop = qsbBottom + dp.hotseatBorderSpace;
             qsbBottom = iconTop - 12;
             qsbTop = qsbBottom - qsbHeight;
-        } else {
-            iconTop = paddingTop;
-            if (usesFloatingDock(dp) && mQsb.getVisibility() == VISIBLE) {
-                // Keep the icon band fixed while bringing a bottom-positioned QSB within 45 px.
-                int iconRowTop = height - paddingBottom - dp.iconSizePx;
-                int desiredGap = Math.round(23f);
-                qsbBottom = iconRowTop - desiredGap;
-                qsbTop = qsbBottom - qsbHeight;
-            }
+        } else if (inDock && !dp.isQsbInline && mQsb.getVisibility() == VISIBLE) {
+            // The profile already reserves space for the lower bar in paddingBottom.
+            // Keep it above system gestures, even if the cell includes extra vertical padding.
+            int bottomSpace = Math.max(dp.getQsbOffsetY(), dp.getInsets().bottom + dockPadding());
+            int rowHeight = dp.hotseatCellHeightPx * dp.numHotseatRows;
+            qsbBottom = Math.max(iconTop + qsbHeight, height - bottomSpace);
+            qsbTop = qsbBottom - qsbHeight;
+            int gap = Math.max(0, Math.min(dp.hotseatBorderSpace, qsbTop - iconTop - rowHeight));
+            iconBottom = qsbTop - gap;
+        } else if (!inDock) {
+            // Keep the icons near the bottom when the bar belongs to the first page.
+            iconBottom = Math.max(iconTop, height - dp.hotseatBarBottomSpacePx);
+            iconTop = Math.max(iconTop, iconBottom - dp.hotseatCellHeightPx * dp.numHotseatRows);
         }
-        int iconBottom = qsbAtTop ? height - paddingBottom : qsbTop - dp.hotseatBorderSpace;
-        if (iconBottom < iconTop) {
-            iconBottom = iconTop;
-        }
+        iconBottom = Math.max(iconTop, iconBottom);
         mIconsContainer.layout(paddingLeft, iconTop, width - paddingRight, iconBottom);
 
         int containerWidth = mIconsContainer.getWidth();
@@ -1005,7 +1025,7 @@ public class Hotseat extends FrameLayout implements Insettable {
 
         // Offset only the widget after laying out the icon row. Pixel Search has transparent
         // padding and the visible icon artwork starts below the cell's top edge.
-        if (position == OneUiSearchBarPosition.ABOVE_DOCK && qsbAtTop
+        if (qsbAtTop
                 && mQsb.getVisibility() == VISIBLE) {
             int offsetDp = PreferenceCacheExtensionsKt.firstCached(
                     preferenceManager2.getDockSearchOffset());
@@ -1014,13 +1034,15 @@ public class Hotseat extends FrameLayout implements Insettable {
             qsbTop += shift;
             qsbBottom += shift;
         }
-        mQsb.layout(left, qsbTop, right, qsbBottom);
-        mQsb.setTranslationY(0f);
+        if (inDock) {
+            mQsb.layout(left, qsbTop, right, qsbBottom);
+            mQsb.setTranslationY(0f);
+        }
 
         // The QSB may intentionally extend below the measured hotseat bounds. Keep the
         // Frosty/Liquid surface continuous with the search bar instead of clipping it at the
         // icon band. This uses the actual QSB geometry and therefore preserves all dock sliders.
-        int surfaceHeight = Math.max(height, qsbBottom);
+        int surfaceHeight = inDock ? Math.max(height, qsbBottom) : height;
         if (mGlassStyle != OneUiGlassStyle.FROSTY) {
             mWallpaperBackdrop.layout(0, 0, width, surfaceHeight);
         }

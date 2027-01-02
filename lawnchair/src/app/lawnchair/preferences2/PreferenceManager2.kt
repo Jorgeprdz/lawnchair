@@ -356,7 +356,7 @@ class PreferenceManager2 @Inject constructor(
     val hotseatQsbPosition = preference(
         key = intPreferencesKey(name = "dock_search_bar_position"),
         defaultValue = app.lawnchair.oneui.OneUiSearchBarPosition.BELOW_DOCK,
-        onSet = { reloadHelper.reloadGrid() },
+        onSet = { reloadHelper.restart() },
     )
 
     val accentColor = preference(

@@ -118,7 +118,7 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                 }
             }
             SearchBarPreference(SearchRoute.DOCK_SEARCH)
-            PreferenceGroup(heading = stringResource(R.string.search_bar_position)) {
+            PreferenceGroup {
                 ListPreference(
                     adapter = prefs2.hotseatQsbPosition.getAdapter(),
                     entries = listOf(

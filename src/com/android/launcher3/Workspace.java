@@ -705,6 +705,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // width first page pinned item.
             mFirstPagePinnedItem = LayoutInflater.from(getContext())
                     .inflate(smartspaceMode.getLayoutResourceId(), firstPage, false);
+            mFirstPagePinnedItem = getHotseat().withSearchBelowWidget(mFirstPagePinnedItem);
         }
 
         int cellHSpan = mLauncher.getDeviceProfile().inv.numColumns;
