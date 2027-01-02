@@ -799,6 +799,19 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
     }
 
+    /** Extra height belongs to the search bar, never to the widget's weighted space. */
+    static final class SearchHeader extends LinearLayout {
+        final int searchHeight;
+
+        SearchHeader(View widget, View search, int height) {
+            super(widget.getContext());
+            searchHeight = height;
+            setOrientation(VERTICAL);
+            addView(widget, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+            addView(search, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, height));
+        }
+    }
+
     /** The first page owns the bar in this mode, including its touch and scroll bounds. */
     View withSearchBelowWidget(View widget) {
         DeviceProfile dp = mActivity.getDeviceProfile();
@@ -811,14 +824,8 @@ public class Hotseat extends FrameLayout implements Insettable {
             return widget;
         }
 
-        // Keep the pair in the existing pinned row. Never occupy a cell belonging to an app.
-        LinearLayout header = new LinearLayout(getContext());
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.addView(widget, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
         removeView(mQsb);
-        int height = dp.getHotseatProfile().getQsbHeight();
-        header.addView(mQsb, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, height));
-        return header;
+        return new SearchHeader(widget, mQsb, dp.getHotseatProfile().getQsbHeight());
     }
 
     private boolean isTouchOnQsb(MotionEvent ev) {

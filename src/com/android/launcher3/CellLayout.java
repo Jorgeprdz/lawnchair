@@ -114,6 +114,12 @@ public class CellLayout extends ViewGroup {
     protected int mCountX;
     @ViewDebug.ExportedProperty(category = "launcher")
     protected int mCountY;
+    // Additional space below the pinned widget on the first workspace page only.
+    private int mHeaderExtra;
+
+    private int gridTop() {
+        return getPaddingTop() + mHeaderExtra;
+    }
 
     private boolean mDropPending = false;
 
@@ -882,7 +888,7 @@ public class CellLayout extends ViewGroup {
      */
     public void pointToCellExact(int x, int y, int[] result) {
         final int hStartPadding = getPaddingLeft();
-        final int vStartPadding = getPaddingTop();
+        final int vStartPadding = gridTop();
 
         result[0] = (x - hStartPadding) / (mCellWidth + mBorderSpace.x);
         result[1] = (y - vStartPadding) / (mCellHeight + mBorderSpace.y);
@@ -1039,6 +1045,17 @@ public class CellLayout extends ViewGroup {
                     mCountX);
             int ch = DeviceProfile.calculateCellHeight(childHeightSize, mBorderSpace.y,
                     mCountY);
+            mHeaderExtra = 0;
+            View first = mShortcutsAndWidgets.getChildAt(0);
+            if (first instanceof Hotseat.SearchHeader header && mCountY > 1) {
+                // Leave the pinned widget at its original cell height. Distribute the
+                // search bar's height over the remaining rows without using another cell.
+                int normalHeight = ch;
+                ch = DeviceProfile.calculateCellHeight(childHeightSize - normalHeight
+                        - header.searchHeight - mBorderSpace.y, mBorderSpace.y, mCountY - 1);
+                mHeaderExtra = normalHeight + header.searchHeight - ch;
+            }
+            mShortcutsAndWidgets.setHeaderExtra(mHeaderExtra);
             if (cw != mCellWidth || ch != mCellHeight) {
                 mCellWidth = cw;
                 mCellHeight = ch;
@@ -1924,7 +1941,7 @@ public class CellLayout extends ViewGroup {
         // We observe a shift of 1 pixel on the x coordinate compared to the actual cell coordinates
         final int hStartPadding = getPaddingLeft()
                 + (int) Math.ceil(getUnusedHorizontalSpace() / 2f);
-        final int vStartPadding = getPaddingTop();
+        final int vStartPadding = gridTop();
 
         int x = hStartPadding + (cellX * mBorderSpace.x) + (cellX * cellWidth)
                 + getTranslationXForCell(cellX, cellY);

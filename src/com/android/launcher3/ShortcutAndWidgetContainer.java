@@ -93,6 +93,21 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         setClipToOutline(!mAllowWidgetOverlap);
     }
 
+    private int mHeaderExtra;
+
+    void setHeaderExtra(int extra) {
+        mHeaderExtra = extra;
+    }
+
+    private void applyHeaderSpace(View child, CellLayoutLayoutParams lp) {
+        if (mHeaderExtra == 0 || !lp.isLockedToGrid) return;
+        if (child instanceof Hotseat.SearchHeader) {
+            lp.height += mHeaderExtra;
+        } else {
+            lp.y += mHeaderExtra;
+        }
+    }
+
     public void setCellDimensions(int cellWidth, int cellHeight, int countX, int countY,
             Point borderSpace) {
         mCellWidth = cellWidth;
@@ -155,6 +170,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     mBorderSpace);
         }
+        applyHeaderSpace(child, lp);
     }
 
     // Set whether or not to invert the layout horizontally if the layout is in RTL
@@ -213,6 +229,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                             : (int) (dp.edgeMarginPx / 2f);
             child.setPadding(cellPaddingX, cellPaddingY, cellPaddingX, 0);
         }
+        applyHeaderSpace(child, lp);
         int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
         int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);
         child.measure(childWidthMeasureSpec, childheightMeasureSpec);
