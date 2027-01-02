@@ -136,6 +136,11 @@ public class Hotseat extends FrameLayout implements Insettable {
 
     private final ActivityContext mActivity;
 
+    private final Rect mDockContents = new Rect();
+    private final Rect mDockItem = new Rect();
+    private WallpaperBackdropView mPreviewWall;
+    private int mPreviewTransparency = -1;
+    private int mPreviewBlur = -1;
     private int mGlassInsetLeft;
     private int mGlassInsetTop;
     private int mGlassInsetRight;
@@ -356,8 +361,18 @@ public class Hotseat extends FrameLayout implements Insettable {
         }
         ensureGlassSurfaceRenderer(OneUiGlassStyle.OFF);
         applyGlassClip(mGlassSurface);
-        SamsungGlassBlur.applySurface(mGlassSurface, OneUiGlassPreferences.Surface.DOCK,
-                mGlassColor, mGlassCornerRadius);
+        if (mPreviewTransparency >= 0) {
+            // Window blur samples the settings window, not the preview behind the dock.
+            // Blur just the cached wallpaper crop and keep the icons sharp.
+            mWallpaperBackdrop.setVisibility(VISIBLE);
+            mWallpaperBackdrop.configureGlassBlur(mPreviewBlur * 3f, mGlassCornerRadius,
+                    0, 0, 0, 0, true);
+            int alpha = 255 - (mPreviewTransparency * 255 + 50) / 100;
+            mGlassSurface.setBackgroundColor((mGlassColor & 0x00ffffff) | (alpha << 24));
+        } else {
+            SamsungGlassBlur.applySurface(mGlassSurface, OneUiGlassPreferences.Surface.DOCK,
+                    mGlassColor, mGlassCornerRadius);
+        }
         mGlassSurface.setVisibility(VISIBLE);
         mGlassIntensity = OneUiGlassPreferences.Surface.DOCK.blur(getContext());
         mGlassNightMode = getResources().getConfiguration().uiMode
@@ -522,18 +537,94 @@ public class Hotseat extends FrameLayout implements Insettable {
         return Math.round(8f * getResources().getDisplayMetrics().density);
     }
 
+    /** Applies unsaved controls only to the renderer owned by the settings screen. */
+    public void previewDock(int left, int top, int right, int bottom, float radiusDp,
+            int transparency, int blur) {
+        if (mPreviewWall == null) {
+            ViewGroup root = mActivity.getDragLayer();
+            mPreviewWall = new WallpaperBackdropView(getContext());
+            mPreviewWall.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            mPreviewWall.setPreviewRoot(root);
+            root.addView(mPreviewWall, 0);
+            mWallpaperBackdrop.setPreviewRoot(root);
+            SamsungGlassBlur.clear(mGlassSurface);
+        }
+        if (!OneUiGlassStyle.isGlass(mGlassStyle)) return;
+        mGlassInsetLeft = left;
+        mGlassInsetTop = top;
+        mGlassInsetRight = right;
+        mGlassInsetBottom = bottom;
+        mGlassCornerRadius = radiusDp * getResources().getDisplayMetrics().density;
+        mPreviewTransparency = transparency;
+        mPreviewBlur = blur;
+        updateGlassSurface();
+        requestLayout();
+    }
+
+    // Use the artwork, not the much larger touch targets, as the limit of the capsule.
+    private void getDockContentBounds(Rect bounds) {
+        bounds.setEmpty();
+        CellLayout page = mPagedView.getCurrentCellLayout();
+        if (page != null) {
+            ShortcutAndWidgetContainer icons = page.getShortcutsAndWidgets();
+            for (int i = 0; i < icons.getChildCount(); i++) {
+                View child = icons.getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                if (child instanceof BubbleTextView icon) {
+                    icon.getIconBounds(mDockItem);
+                    // Launcher wraps the visible icon in transparent normalization padding.
+                    int inset = Math.round(mDockItem.width()
+                            * (1f - com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR) / 2f);
+                    mDockItem.inset(inset, inset);
+                    if (icon.getText().length() > 0 && icon.getCurrentTextColor() >>> 24 != 0
+                            && icon.getTextSize() > 0 && icon.getLayout() != null
+                            && icon.getLayout().getLineCount() > 0) {
+                        android.text.Layout label = icon.getLayout();
+                        int line = label.getLineCount() - 1;
+                        mDockItem.union((int) label.getLineLeft(0) + icon.getPaddingLeft(),
+                                icon.getBaseline() + label.getLineAscent(0),
+                                (int) Math.ceil(label.getLineRight(0)) + icon.getPaddingLeft(),
+                                icon.getBaseline() + label.getLineBottom(line) - label.getLineBaseline(0));
+                    }
+                } else {
+                    int size = Math.min(mActivity.getDeviceProfile().iconSizePx, child.getWidth());
+                    int x = (child.getWidth() - size) / 2;
+                    mDockItem.set(x, child.getPaddingTop(), x + size, child.getPaddingTop() + size);
+                }
+                offsetDescendantRectToMyCoords(child, mDockItem);
+                bounds.union(mDockItem);
+            }
+        }
+        if (mQsb.getParent() == this && mQsb.getVisibility() == VISIBLE) {
+            bounds.union(mQsb.getLeft(), mQsb.getTop(), mQsb.getRight(), mQsb.getBottom());
+        }
+        if (mPageIndicator.getVisibility() == VISIBLE) {
+            mDockItem.set(0, 0, mPageIndicator.getWidth(), mPageIndicator.getHeight());
+            offsetDescendantRectToMyCoords(mPageIndicator, mDockItem);
+            bounds.union(mDockItem);
+        }
+    }
+
+    private static int shrink(int available, int percent) {
+        return Math.round(Math.max(0, available) * Math.min(100, Math.max(0, percent)) / 100f);
+    }
+
     private void layoutGlassSurface(int width, int height) {
         if (mGlassSurface.getVisibility() != VISIBLE) return;
         int margin = usesFloatingDock(mActivity.getDeviceProfile()) ? dockMargin(width) : 0;
-        int left = Math.max(margin, mGlassInsetLeft);
-        int top = Math.max(0, mGlassInsetTop);
-        if (mQsb.getParent() != this) {
-            top = Math.max(top, mIconsContainer.getTop() - dockPadding());
+        int top = mQsb.getParent() == this ? 0 : Math.max(0, mIconsContainer.getTop() - dockPadding());
+        getDockContentBounds(mDockContents);
+        int left = margin;
+        int right = width - margin;
+        int bottom = height;
+        if (!mDockContents.isEmpty()) {
+            left += shrink(mDockContents.left - left, mGlassInsetLeft);
+            top += shrink(mDockContents.top - top, mGlassInsetTop);
+            right -= shrink(right - mDockContents.right, mGlassInsetRight);
+            bottom -= shrink(bottom - mDockContents.bottom, mGlassInsetBottom);
         }
-        int right = Math.max(left, width - Math.max(margin, mGlassInsetRight));
-        int bottom = Math.max(top, height - Math.max(0, mGlassInsetBottom));
         mGlassSurface.layout(left, top, right, bottom);
-        if (mGlassStyle == OneUiGlassStyle.FROSTY) {
+        if (mPreviewWall != null || mGlassStyle == OneUiGlassStyle.FROSTY) {
             mWallpaperBackdrop.layout(left, top, right, bottom);
         }
         applyGlassClip(mGlassSurface);
@@ -813,18 +904,16 @@ public class Hotseat extends FrameLayout implements Insettable {
     }
 
     /** The first page owns the bar in this mode, including its touch and scroll bounds. */
-    View withSearchBelowWidget(View widget) {
+    public View withSearchBelowWidget(View widget) {
         DeviceProfile dp = mActivity.getDeviceProfile();
-        if (dp.isVerticalBarLayout() || dp.isQsbInline
-                || PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatQsbPosition())
-                        != OneUiSearchBarPosition.BELOW_AT_A_GLANCE
-                || PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
-                        == DisabledHotseat.INSTANCE
-                || !PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled())) {
+        if (!dp.hasSearchBelowSummary()) {
             return widget;
         }
 
-        removeView(mQsb);
+        // A preview can bind the model again with a new first page and the same hotseat.
+        if (mQsb.getParent() instanceof ViewGroup owner) {
+            owner.removeView(mQsb);
+        }
         return new SearchHeader(widget, mQsb, dp.getHotseatProfile().getQsbHeight());
     }
 

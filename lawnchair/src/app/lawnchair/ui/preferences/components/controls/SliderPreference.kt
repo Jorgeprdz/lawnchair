@@ -67,6 +67,7 @@ fun SliderPreference(
     showAsPercentage: Boolean = false,
     showUnit: String = "",
     enabled: Boolean = true,
+    onPreview: ((Float) -> Unit)? = null,
 ) {
     val transformedAdapter = rememberTransformAdapter(
         adapter = adapter,
@@ -83,6 +84,7 @@ fun SliderPreference(
         showAsPercentage = showAsPercentage,
         showUnit = showUnit,
         enabled = enabled,
+        onPreview = onPreview,
     )
 }
 
@@ -96,6 +98,7 @@ fun SliderPreference(
     showAsPercentage: Boolean = false,
     showUnit: String = "",
     enabled: Boolean = true,
+    onPreview: ((Float) -> Unit)? = null,
 ) {
     var adapterValue by adapter
 
@@ -111,6 +114,7 @@ fun SliderPreference(
         showAsPercentage = showAsPercentage,
         showUnit = showUnit,
         enabled = enabled,
+        onPreview = onPreview,
     )
 }
 
@@ -125,6 +129,7 @@ private fun SliderPreference(
     showAsPercentage: Boolean = false,
     showUnit: String = "",
     enabled: Boolean = true,
+    onPreview: ((Float) -> Unit)? = null,
 ) {
     var sliderValue by remember { mutableFloatStateOf(value) }
     var thresholdReached by remember { mutableStateOf<SliderThreshold?>(null) }
@@ -179,6 +184,7 @@ private fun SliderPreference(
                 value = sliderValue,
                 onValueChange = { newValue ->
                     sliderValue = newValue
+                    onPreview?.invoke(snapSliderValue(valueRange.start, newValue, step))
                     val threshold = when {
                         newValue <= valueRange.start -> SliderThreshold.START
                         newValue >= valueRange.endInclusive -> SliderThreshold.END

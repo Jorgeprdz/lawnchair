@@ -32,6 +32,7 @@ import kotlin.math.roundToInt
 fun OneUiGlassIntensityPreference(
     label: String,
     value: Int,
+    onFinish: ((Int) -> Unit)? = null,
     onValueChange: (Int) -> Unit,
 ) {
     var sliderValue by remember { mutableFloatStateOf(value.toFloat()) }
@@ -64,6 +65,7 @@ fun OneUiGlassIntensityPreference(
                         onValueChange(snapped)
                     }
                 },
+                onValueChangeFinished = { onFinish?.invoke(sliderValue.roundToInt()) },
                 valueRange = 0f..100f,
                 steps = 19,
                 modifier = Modifier.padding(top = 2.dp, bottom = 8.dp).height(24.dp),
@@ -73,18 +75,24 @@ fun OneUiGlassIntensityPreference(
 }
 
 @Composable
-fun GlassSurfaceControls(surface: Surface) {
+fun GlassSurfaceControls(surface: Surface, onPreview: ((Int, Int) -> Unit)? = null) {
     val context = LocalContext.current
     var transparency by remember(surface) { mutableIntStateOf(surface.transparency(context)) }
     var blur by remember(surface) { mutableIntStateOf(surface.blur(context)) }
     androidx.compose.foundation.layout.Column {
-        OneUiGlassIntensityPreference("Transparencia", transparency) {
+        OneUiGlassIntensityPreference("Transparencia", transparency, onFinish = {
+            if (onPreview != null) surface.save(context, surface.transparencyKey, it)
+        }) {
             transparency = it
-            surface.save(context, surface.transparencyKey, it)
+            if (onPreview == null) surface.save(context, surface.transparencyKey, it)
+            else onPreview(transparency, blur)
         }
-        OneUiGlassIntensityPreference("Desenfoque", blur) {
+        OneUiGlassIntensityPreference("Desenfoque", blur, onFinish = {
+            if (onPreview != null) surface.save(context, surface.blurKey, it)
+        }) {
             blur = it
-            surface.save(context, surface.blurKey, it)
+            if (onPreview == null) surface.save(context, surface.blurKey, it)
+            else onPreview(transparency, blur)
         }
     }
 }

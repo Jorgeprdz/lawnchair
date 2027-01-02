@@ -894,6 +894,17 @@ public class DeviceProfile {
         }
     }
 
+    /** Share the placement decision with the hotseat so the search row is reserved once. */
+    boolean hasSearchBelowSummary() {
+        return !isVerticalBarLayout() && !isQsbInline
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatQsbPosition())
+                        == app.lawnchair.oneui.OneUiSearchBarPosition.BELOW_AT_A_GLANCE
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableSmartspace())
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled())
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
+                        != app.lawnchair.hotseat.DisabledHotseat.INSTANCE;
+    }
+
     /** Updates hotseatCellHeightPx and hotseatBarSizePx */
     private void updateHotseatSizes(int hotseatIconSizePx) {
         int iconTextHeight = Utilities.calculateTextHeight(iconTextSizePx);
@@ -918,6 +929,11 @@ public class DeviceProfile {
             hotseatBarSizePx = hotseatIconSizePx + getHotseatProfile().getBarEdgePaddingPx()
                     + getHotseatProfile().getBarWorkspaceSpacePx()
                     + space;
+        } else if (hasSearchBelowSummary()) {
+            // The workspace header already measures the search bar. Keep only icon cells,
+            // the capsule's edge padding and the user's bottom spacing in the dock.
+            hotseatBarSizePx = Math.max(hotseatCellHeightPx, hotseatIconSizePx + space)
+                    + hotseatBarBottomSpacePx + extraRowsHeight;
         } else if (isQsbInline) {
             hotseatBarSizePx = Math.max(hotseatIconSizePx, getHotseatProfile().getQsbVisualHeight())
                     + hotseatBarBottomSpacePx

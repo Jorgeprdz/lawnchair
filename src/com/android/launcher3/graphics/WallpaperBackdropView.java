@@ -52,6 +52,14 @@ public final class WallpaperBackdropView extends View {
     // Workspace, folder and hotseat mirrors share one decoded system image in this process.
     private static final WeakHashMap<WallpaperBackdropView, Boolean> sMirrors = new WeakHashMap<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    // In Settings the launcher is rendered at device size inside a smaller window.
+    // Sample both the plain and frosted wallpaper in the simulated phone's coordinates.
+    private android.view.ViewGroup mPreviewRoot;
+
+    public void setPreviewRoot(android.view.ViewGroup previewRoot) {
+        mPreviewRoot = previewRoot;
+    }
+
     private static Bitmap sImage;
     private static int sGeneration;
     private static int sImageId = -1;
@@ -204,12 +212,21 @@ public final class WallpaperBackdropView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        View root = getRootView();
+        View root = mPreviewRoot != null ? mPreviewRoot : getRootView();
         if (sImage == null || root.getWidth() <= 0 || root.getHeight() <= 0) return;
-        getLocationInWindow(mViewLocation);
-        root.getLocationInWindow(mRootLocation);
-        int left = mViewLocation[0] - mRootLocation[0];
-        int top = mViewLocation[1] - mRootLocation[1];
+        int left;
+        int top;
+        if (mPreviewRoot != null) {
+            mSnapshotBounds.set(0, 0, getWidth(), getHeight());
+            mPreviewRoot.offsetDescendantRectToMyCoords(this, mSnapshotBounds);
+            left = mSnapshotBounds.left;
+            top = mSnapshotBounds.top;
+        } else {
+            getLocationInWindow(mViewLocation);
+            root.getLocationInWindow(mRootLocation);
+            left = mViewLocation[0] - mRootLocation[0];
+            top = mViewLocation[1] - mRootLocation[1];
+        }
         float scale = Math.max((float) root.getWidth() / sImage.getWidth(),
                 (float) root.getHeight() / sImage.getHeight());
         int w = Math.round(sImage.getWidth() * scale);

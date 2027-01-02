@@ -351,8 +351,9 @@ public class LauncherPreviewRenderer extends BaseContext
         // Add first page QSB
         if (PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getEnableSmartspace())) {
             CellLayout firstScreen = mWorkspaceScreens.get(FIRST_SCREEN_ID);
-            if (firstScreen != null) {
+            if (firstScreen != null && firstScreen.findViewById(R.id.search_container_workspace) == null) {
                 View qsb = mHomeElementInflater.inflate(mWorkspaceSearchContainer, firstScreen, false);
+                qsb = mHotseat.withSearchBelowWidget(qsb);
                 // TODO: set bgHandler on qsb when it is BaseTemplateCard, which requires API
                 //  changes.
                 CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
