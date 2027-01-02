@@ -375,6 +375,7 @@ public class BaseDepthControllerImpl implements BaseDepthController {
     @VisibleForTesting
     public boolean blurWorkspaceDepthTargets() {
         // Drawer progress owns both targets, even on devices without compositor blur.
+        if (com.android.launcher3.folder.OneUiFolder.ownsBackdrop(mLauncher)) return true;
         if (mLauncher.getAllAppsController() != null
                 && mLauncher.getAllAppsController().isDrawerBackdropActive()) return true;
         // RenderEffect / createBlurEffect require API 31+.
@@ -414,6 +415,7 @@ public class BaseDepthControllerImpl implements BaseDepthController {
      * icon blur without going through SurfaceControl apply.
      */
     public void clearWorkspaceRenderEffects() {
+        if (com.android.launcher3.folder.OneUiFolder.ownsBackdrop(mLauncher)) return;
         if (mLauncher.getAllAppsController() != null
                 && mLauncher.getAllAppsController().isDrawerBackdropActive()) return;
         if (!Utilities.ATLEAST_S) {

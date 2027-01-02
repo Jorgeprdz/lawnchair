@@ -36,9 +36,7 @@ class FolderScrimAnimationListener(
 ) : AnimatorListenerAdapter() {
     override fun onAnimationEnd(animation: Animator) {
         super.onAnimationEnd(animation)
-        if (isOpening) {
-            OneUiFolder.onRevealFinished(launcher)
-        } else {
+        if (!isOpening) {
             restoreScrimAfterFolderClose()
         }
     }

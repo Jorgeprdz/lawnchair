@@ -39,7 +39,20 @@ public final class SamsungGlassBlur {
 
     private record SurfaceState(Surface surface, int radius, int tint, float corner, boolean accepted) {}
 
+    // Only the full-screen sibling may receive window blur while a folder is open.
+    private static boolean isFolderContent(View view) {
+        for (View node = view; node != null; ) {
+            if (node instanceof com.android.launcher3.folder.OneUiFolder) {
+                Log.i("FolderSurface", "blocked semSetBlurInfo on " + view.getClass().getSimpleName());
+                return true;
+            }
+            node = node.getParent() instanceof View parent ? parent : null;
+        }
+        return false;
+    }
+
     public static void applySurface(View view, Surface surface, int color, float cornerRadius) {
+        if (isFolderContent(view)) return;
         int radius = surface.blur(view.getContext()) * 3;
         int alpha = surface.alpha(view.getContext());
         int tint = (color & 0x00ffffff) | (alpha << 24);
@@ -94,6 +107,7 @@ public final class SamsungGlassBlur {
 
             Method apply = findMethod(View.class,
                     new String[]{"semSetBlurInfo", "hidden_semSetBlurInfo"}, blurInfoClass);
+            Log.i("FolderSurface", "semSetBlurInfo target=" + view.getClass().getSimpleName());
             if (blurInfo == null || Boolean.FALSE.equals(apply.invoke(view, blurInfo))) {
                 clearInternal(view);
             } else {
@@ -108,6 +122,7 @@ public final class SamsungGlassBlur {
 
     public static boolean apply(View view, int style, int intensityPercent, int sourceColor,
             float cornerRadius) {
+        if (isFolderContent(view)) return false;
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || !OneUiGlassStyle.isGlass(style) || intensityPercent <= 0) {
             clear(view);
@@ -170,6 +185,7 @@ public final class SamsungGlassBlur {
 
             Method apply = findMethod(View.class,
                     new String[]{"hidden_semSetBlurInfo", "semSetBlurInfo"}, blurInfoClass);
+            Log.i("FolderSurface", "semSetBlurInfo target=" + view.getClass().getSimpleName());
             apply.invoke(view, blurInfo);
             active = true;
         } catch (Throwable error) {

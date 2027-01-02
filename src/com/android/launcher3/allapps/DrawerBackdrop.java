@@ -54,9 +54,12 @@ final class DrawerBackdrop {
 
     void setProgress(float progress) {
         int next = Math.round(Math.max(0f, Math.min(1f, progress)) * STEPS);
+        // Ignore a transient zero while All Apps is still the settled foreground state.
+        if (next == 0 && step > 0 && launcher.isInState(com.android.launcher3.LauncherState.ALL_APPS)
+                && !launcher.getStateManager().isInTransition()) return;
         if (step == next) return;
         if (step == 0) {
-            int strength = OneUiGlassPreferences.getDrawerBlurIntensity(launcher);
+            int strength = OneUiGlassPreferences.Surface.DRAWER.blur(launcher);
             if (strength != intensity) {
                 intensity = strength;
                 Arrays.fill(effects, null);
@@ -89,5 +92,9 @@ final class DrawerBackdrop {
         wallpaper.setAlpha(Math.min(1f, 4f * step / STEPS));
         wallpaper.setRenderEffect(effects[step]);
         if (step == 0) wallpaper.setVisibility(View.INVISIBLE);
+        if (step == STEPS || step == 0) {
+            android.util.Log.i("DrawerBackdrop", "step=" + step + "/" + STEPS
+                    + " wallpaper=" + wallpaper.isShown() + " strength=" + intensity);
+        }
     }
 }

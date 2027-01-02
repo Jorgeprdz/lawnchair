@@ -894,6 +894,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
+        if (this instanceof OneUiFolder panel) {
+            panel.syncBackdrop(animatorSet, true);
+        }
 
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1072,6 +1075,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         cancelRunningAnimations();
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ false);
+        if (this instanceof OneUiFolder panel) {
+            panel.syncBackdrop(animatorSet, false);
+        }
 
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -2063,7 +2069,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             // clipPath is non-null while clip reveal animation is playing
             int count = canvas.save();
             canvas.clipPath(mClipPath.getPath());
-            mBackground.draw(canvas);
+            // The crystal drawable keeps a minimum tint even at alpha zero.
+            if (!(this instanceof OneUiFolder)) mBackground.draw(canvas);
             if (!mIsAnimatingClosed) {
                 // If animating open, clip the content to the clip path to keep in bounds.
                 super.dispatchDraw(canvas);
@@ -2074,7 +2081,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                 super.dispatchDraw(canvas);
             }
         } else {
-            mBackground.draw(canvas);
+            // The crystal drawable keeps a minimum tint even at alpha zero.
+            if (!(this instanceof OneUiFolder)) mBackground.draw(canvas);
             super.dispatchDraw(canvas);
         }
     }
